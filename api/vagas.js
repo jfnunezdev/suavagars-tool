@@ -10,6 +10,9 @@ const MAX_BODY_BYTES = 16 * 1024
 const MAX_VACANCIES = 100
 const STORAGE_KEY = "suavagars:vagas"
 const LOCAL_STORAGE_PATH = path.join(__dirname, "..", "data", "vagas.json")
+const DEFAULT_EXPIRES_IN_DAYS = 15
+const ALLOWED_EXPIRES_IN_DAYS = [15, 30]
+const DAY_MS = 24 * 60 * 60 * 1000
 
 class ApiError extends Error {
   constructor (statusCode, message) {
@@ -74,6 +77,45 @@ function boundedText (value, field, maxLength, fallback) {
   return text || fallback
 }
 
+function parseIsoDate (value) {
+  if (typeof value !== "string" || !value.trim()) { return null }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function normalizeExpiresInDays (value, fallback = DEFAULT_EXPIRES_IN_DAYS) {
+  if (value == null || value === "") { return fallback }
+  const days = Number(value)
+  if (!ALLOWED_EXPIRES_IN_DAYS.includes(days)) {
+    throw new ApiError(400, "Selecione uma vigência válida de 15 ou 30 dias.")
+  }
+  return days
+}
+
+function normalizeVacancyRecord (vacancy, now = new Date()) {
+  if (!vacancy || typeof vacancy !== "object" || Array.isArray(vacancy)) { return null }
+  const nowDate = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()
+  const createdAtDate = parseIsoDate(vacancy.createdAt) || nowDate
+  const expiresInDays = ALLOWED_EXPIRES_IN_DAYS.includes(Number(vacancy.expiresInDays))
+    ? Number(vacancy.expiresInDays)
+    : DEFAULT_EXPIRES_IN_DAYS
+  const expiresAtDate = parseIsoDate(vacancy.expiresAt) || new Date(createdAtDate.getTime() + expiresInDays * DAY_MS)
+  return {
+    ...vacancy,
+    createdAt: createdAtDate.toISOString(),
+    expiresInDays,
+    expiresAt: expiresAtDate.toISOString()
+  }
+}
+
+function isExpiredVacancy (vacancy, now = new Date()) {
+  const normalized = normalizeVacancyRecord(vacancy, now)
+  if (!normalized) { return true }
+  const expiresAt = parseIsoDate(normalized.expiresAt)
+  const nowDate = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date()
+  return !expiresAt || expiresAt.getTime() <= nowDate.getTime()
+}
+
 function validateVacancy (body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new ApiError(400, "Envie os dados da vaga em formato JSON.")
@@ -93,15 +135,24 @@ function validateVacancy (body) {
     throw new ApiError(400, "Informe um link público HTTP ou HTTPS para a vaga.")
   }
 
+  const createdAtDate = parseIsoDate(body.createdAt) || new Date()
+  const expiresInDays = normalizeExpiresInDays(
+    body.expiresInDays == null ? body.expires_in_days : body.expiresInDays,
+    DEFAULT_EXPIRES_IN_DAYS
+  )
+  const expiresAtDate = parseIsoDate(body.expiresAt) || parseIsoDate(body.expires_at) || new Date(createdAtDate.getTime() + expiresInDays * DAY_MS)
+
   return {
-    id: randomUUID(),
+    id: typeof body.id === "string" && body.id.trim() ? body.id.trim().slice(0, 128) : randomUUID(),
     role,
     company: boundedText(body.company, "empresa", 160, "A consultar"),
     city: boundedText(body.city, "cidade", 120, "A consultar"),
     salary: boundedText(body.salary, "salário", 120, "A consultar"),
     contractType: boundedText(body.contractType, "tipo", 100, "A consultar"),
     link,
-    createdAt: new Date().toISOString()
+    createdAt: createdAtDate.toISOString(),
+    expiresInDays,
+    expiresAt: expiresAtDate.toISOString()
   }
 }
 
@@ -140,7 +191,7 @@ async function readKvVacancies () {
   if (!Array.isArray(values)) { return [] }
   return values.map((value) => {
     try {
-      return JSON.parse(value)
+      return normalizeVacancyRecord(JSON.parse(value))
     } catch {
       return null
     }
@@ -152,6 +203,14 @@ async function writeKvVacancy (vacancy) {
     ["LPUSH", STORAGE_KEY, JSON.stringify(vacancy)],
     ["LTRIM", STORAGE_KEY, "0", String(MAX_VACANCIES - 1)]
   ])
+}
+
+async function writeKvVacancies (vacancies) {
+  const commands = [["DEL", STORAGE_KEY]]
+  vacancies.slice(0, MAX_VACANCIES).forEach((vacancy) => {
+    commands.push(["RPUSH", STORAGE_KEY, JSON.stringify(vacancy)])
+  })
+  await kvPipeline(commands)
 }
 
 async function deleteKvVacancy (id) {
@@ -169,6 +228,41 @@ async function deleteKvVacancy (id) {
   return Number(removed) > 0
 }
 
+async function renewKvVacancy (id, days) {
+  const [values] = await kvPipeline([["LRANGE", STORAGE_KEY, "0", String(MAX_VACANCIES - 1)]])
+  if (!Array.isArray(values) || !values.length) { return null }
+  const index = values.findIndex((value) => {
+    try {
+      return JSON.parse(value).id === id
+    } catch {
+      return false
+    }
+  })
+  if (index === -1) { return null }
+
+  const current = normalizeVacancyRecord(JSON.parse(values[index]))
+  const now = new Date()
+  const base = parseIsoDate(current.expiresAt)
+  const baseMs = base && base.getTime() > now.getTime() ? base.getTime() : now.getTime()
+  const renewed = {
+    ...current,
+    expiresInDays: days,
+    expiresAt: new Date(baseMs + days * DAY_MS).toISOString()
+  }
+
+  await kvPipeline([["LSET", STORAGE_KEY, String(index), JSON.stringify(renewed)]])
+  const [afterValues] = await kvPipeline([["LRANGE", STORAGE_KEY, "0", String(MAX_VACANCIES - 1)]])
+  const after = Array.isArray(afterValues)
+    ? afterValues.map((value) => {
+      try { return normalizeVacancyRecord(JSON.parse(value)) } catch { return null }
+    }).filter(Boolean)
+    : []
+  if (!after.length) {
+    await writeKvVacancies([renewed])
+  }
+  return renewed
+}
+
 function assertStorageAvailable () {
   if (hasKvConfiguration()) { return "kv" }
   if (usesVercel()) {
@@ -182,7 +276,7 @@ async function readLocalVacancies () {
     const content = await fs.readFile(LOCAL_STORAGE_PATH, "utf8")
     const vacancies = JSON.parse(content)
     if (!Array.isArray(vacancies)) { throw new Error("Invalid vacancy storage") }
-    return vacancies.slice(0, MAX_VACANCIES)
+    return vacancies.slice(0, MAX_VACANCIES).map((vacancy) => normalizeVacancyRecord(vacancy)).filter(Boolean)
   } catch (error) {
     if (error.code === "ENOENT") { return [] }
     throw new ApiError(500, "Não foi possível ler o arquivo local de vagas.")
@@ -217,6 +311,24 @@ async function deleteLocalVacancy (id) {
   return true
 }
 
+async function renewLocalVacancy (id, days) {
+  const vacancies = await readLocalVacancies()
+  const index = vacancies.findIndex((vacancy) => vacancy.id === id)
+  if (index === -1) { return null }
+  const now = new Date()
+  const current = vacancies[index]
+  const base = parseIsoDate(current.expiresAt)
+  const baseMs = base && base.getTime() > now.getTime() ? base.getTime() : now.getTime()
+  const renewed = {
+    ...current,
+    expiresInDays: days,
+    expiresAt: new Date(baseMs + days * DAY_MS).toISOString()
+  }
+  vacancies[index] = renewed
+  await writeLocalVacancies(vacancies)
+  return renewed
+}
+
 async function publishApplication (application) {
   const storage = assertStorageAvailable()
   const vacancy = validateVacancy(application)
@@ -231,6 +343,12 @@ async function publishApplication (application) {
   return vacancy
 }
 
+function filterVacanciesForResponse (vacancies, request) {
+  const includeExpired = isAdminRequest(request)
+  if (includeExpired) { return vacancies }
+  return vacancies.filter((vacancy) => !isExpiredVacancy(vacancy))
+}
+
 async function handler (request, response) {
   let storage
   try {
@@ -242,16 +360,16 @@ async function handler (request, response) {
   if (request.method === "GET") {
     try {
       const vagas = storage === "kv" ? await readKvVacancies() : await readLocalVacancies()
-      sendJson(response, 200, { vagas })
+      sendJson(response, 200, { vagas: filterVacanciesForResponse(vagas, request) })
     } catch (error) {
       sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível listar as vagas." })
     }
     return
   }
 
-  if (request.method !== "DELETE" && request.method !== "POST") {
-    response.setHeader("Allow", "GET, POST, DELETE")
-    sendJson(response, 405, { error: "Este endpoint aceita somente GET, POST e DELETE." })
+  if (request.method !== "DELETE" && request.method !== "POST" && request.method !== "PATCH") {
+    response.setHeader("Allow", "GET, POST, PATCH, DELETE")
+    sendJson(response, 405, { error: "Este endpoint aceita somente GET, POST, PATCH e DELETE." })
     return
   }
   if (!isAdminRequest(request)) {
@@ -277,6 +395,27 @@ async function handler (request, response) {
     return
   }
 
+  if (request.method === "PATCH") {
+    if (!isSameOriginRequest(request)) {
+      sendJson(response, 403, { error: "Requisição bloqueada por política de mesma origem." })
+      return
+    }
+    try {
+      const body = await readJsonBody(request)
+      const id = boundedText(body && body.id, "id", 128, "")
+      const action = boundedText(body && body.action, "ação", 40, "")
+      if (!id) { throw new ApiError(400, "Informe o identificador da vaga.") }
+      if (action !== "renew") { throw new ApiError(400, "Ação inválida para esta vaga.") }
+      const days = normalizeExpiresInDays(body && (body.days == null ? body.expiresInDays : body.days), DEFAULT_EXPIRES_IN_DAYS)
+      const vaga = storage === "kv" ? await renewKvVacancy(id, days) : await renewLocalVacancy(id, days)
+      if (!vaga) { throw new ApiError(404, "Esta vaga não foi encontrada ou já foi apagada.") }
+      sendJson(response, 200, { vaga })
+    } catch (error) {
+      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível renovar a vaga." })
+    }
+    return
+  }
+
   try {
     const vacancy = validateVacancy(await readJsonBody(request))
     if (storage === "kv") { await writeKvVacancy(vacancy) } else { await writeLocalVacancy(vacancy) }
@@ -289,3 +428,7 @@ async function handler (request, response) {
 module.exports = handler
 module.exports.validateVacancy = validateVacancy
 module.exports.publishApplication = publishApplication
+module.exports.normalizeVacancyRecord = normalizeVacancyRecord
+module.exports.isExpiredVacancy = isExpiredVacancy
+module.exports.DEFAULT_EXPIRES_IN_DAYS = DEFAULT_EXPIRES_IN_DAYS
+module.exports.ALLOWED_EXPIRES_IN_DAYS = ALLOWED_EXPIRES_IN_DAYS

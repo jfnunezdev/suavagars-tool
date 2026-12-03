@@ -102,7 +102,10 @@ const redirects = new Map([
   ["/ferramenta.html", "/admin/"],
   ["/gestor", "/admin/"],
   ["/gestor.html", "/admin/"],
-  ["/vagas", "/vagas.html"]
+  ["/vagas", "/vagas.html"],
+  ["/privacidade", "/privacidade.html"],
+  ["/sobre", "/sobre.html"],
+  ["/contato", "/sobre.html"]
 ])
 const server = http.createServer((request, response) => {
   const ip = getClientIp(request)

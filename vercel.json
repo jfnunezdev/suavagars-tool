@@ -30,6 +30,21 @@
       "source": "/vagas",
       "destination": "/vagas.html",
       "permanent": false
+    },
+    {
+      "source": "/privacidade",
+      "destination": "/privacidade.html",
+      "permanent": false
+    },
+    {
+      "source": "/sobre",
+      "destination": "/sobre.html",
+      "permanent": false
+    },
+    {
+      "source": "/contato",
+      "destination": "/sobre.html",
+      "permanent": false
     }
   ],
   "rewrites": [

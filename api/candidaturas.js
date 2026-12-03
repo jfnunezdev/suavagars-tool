@@ -12,6 +12,8 @@ const MAX_BODY_BYTES = 16 * 1024
 const MAX_APPLICATIONS = 100
 const PENDING_KEY = "suavagars:solicitacoes"
 const LOCAL_STORAGE_PATH = path.join(__dirname, "..", "data", "solicitacoes.json")
+const DEFAULT_EXPIRES_IN_DAYS = 15
+const ALLOWED_EXPIRES_IN_DAYS = [15, 30]
 
 class ApiError extends Error {
   constructor (statusCode, message) {
@@ -82,6 +84,15 @@ function requiredText (value, field, maxLength) {
   return text
 }
 
+function normalizeExpiresInDays (value, fallback = DEFAULT_EXPIRES_IN_DAYS) {
+  if (value == null || value === "") { return fallback }
+  const days = Number(value)
+  if (!ALLOWED_EXPIRES_IN_DAYS.includes(days)) {
+    throw new ApiError(400, "Selecione uma vigência válida de 15 ou 30 dias.")
+  }
+  return days
+}
+
 function validateApplication (body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new ApiError(400, "Envie os dados da vaga em formato JSON.")
@@ -113,6 +124,7 @@ function validateApplication (body) {
     contactName: requiredText(body.contactName, "o nome de contato", 160),
     contactPhone: requiredText(body.contactPhone, "o WhatsApp de contato", 40),
     contactEmail: boundedText(body.contactEmail, "e-mail de contato", 254, ""),
+    expiresInDays: normalizeExpiresInDays(body.expiresInDays == null ? body.expires_in_days : body.expiresInDays),
     link,
     createdAt: new Date().toISOString()
   }

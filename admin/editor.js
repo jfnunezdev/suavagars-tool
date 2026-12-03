@@ -9,6 +9,7 @@
   const modelInput = document.getElementById("model")
   const contractTypeInput = document.getElementById("contract-type")
   const scheduleInput = document.getElementById("schedule")
+  const expiresInDaysInput = document.getElementById("expires-in-days")
   const activitiesInput = document.getElementById("activities")
   const benefitsInput = document.getElementById("benefits")
   const requirementsInput = document.getElementById("requirements")
@@ -1208,6 +1209,7 @@
     Object.keys(editableFields).forEach(function (field) {
       editableFields[field].value = ""
     })
+    if (expiresInDaysInput) { expiresInDaysInput.value = "15" }
     manualFields = {}
     lastAutoValues = {}
     instagramCaptionOutput.value = ""
@@ -1465,6 +1467,7 @@
         city: cityInput.value.trim() || "A consultar",
         salary: salaryInput.value.trim() || "A consultar",
         contractType: contractTypeInput.value.trim() || "A consultar",
+        expiresInDays: Number(expiresInDaysInput && expiresInDaysInput.value ? expiresInDaysInput.value : 15),
         link
       }
       const listResponse = await fetch("/api/vagas", {

@@ -190,7 +190,7 @@ test("public city field uses the custom select instead of a native datalist", fu
 })
 
 test("public pages load the shared drawer and expose the floating publish bubble", function () {
-  for (const page of ["index.html", "vagas.html", "termos.html"]) {
+  for (const page of ["index.html", "vagas.html", "termos.html", "privacidade.html", "sobre.html"]) {
     const html = readFile(page)
     assert.match(html, /src="\/site-drawer\.js"/, page)
     assert.match(html, /class="floating-publish-bubble" data-drawer-open="application"/, page)

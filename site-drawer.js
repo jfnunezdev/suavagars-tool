@@ -52,6 +52,16 @@
         "CLT (Efetivo)", "Temporário", "Estágio", "PJ", "Autônomo", "Meio período",
         "Contrato", "A combinar"
       ]
+    },
+    {
+      key: "expiresInDays",
+      id: "job-expires-in-days",
+      name: "expiresInDays",
+      label: "Vigência da vaga",
+      placeholder: "Selecione...",
+      searchPlaceholder: "Buscar vigência...",
+      required: true,
+      options: ["15 dias (Padrão)", "30 dias"]
     }
   ]
 
@@ -119,6 +129,7 @@
                 </div>
                 ${customSelectMarkup(customSelectConfigs[1])}
                 ${customSelectMarkup(customSelectConfigs[2])}
+                ${customSelectMarkup(customSelectConfigs[3])}
                 <div class="field">
                   <label for="job-schedule">Horário / turno</label>
                   <input id="job-schedule" name="schedule" type="text" maxlength="200">
@@ -286,11 +297,13 @@
   function resetCustomSelects () {
     document.querySelectorAll(".custom-select").forEach(function (wrapper) {
       const input = wrapper.querySelector("[data-custom-select-input]")
-      input.value = ""
-      wrapper.querySelector(".custom-select__value").textContent = wrapper.dataset.placeholder
+      const config = customSelectConfigs.find(function (item) { return item.key === wrapper.dataset.customSelect })
+      const defaultValue = config && config.key === "expiresInDays" ? "15 dias (Padrão)" : ""
+      input.value = defaultValue
+      wrapper.querySelector(".custom-select__value").textContent = defaultValue || wrapper.dataset.placeholder
       wrapper.querySelector(".custom-select__trigger").removeAttribute("aria-invalid")
       wrapper.querySelectorAll(".custom-select__option").forEach(function (option) {
-        option.setAttribute("aria-selected", "false")
+        option.setAttribute("aria-selected", String(option.dataset.value === defaultValue))
       })
     })
     closeAllCustomSelects()
@@ -397,6 +410,7 @@
   }
 
   setupCustomSelects()
+  resetCustomSelects()
 
   if (!includeSearch && !existingSearchInput && searchTrigger) { searchTrigger.hidden = true }
 
@@ -522,6 +536,9 @@
       formData.forEach(function (value, key) {
         payload[key] = value
       })
+      if (payload.expiresInDays) {
+        payload.expiresInDays = /30/.test(String(payload.expiresInDays)) ? 30 : 15
+      }
       const response = await fetch("/api/candidaturas", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },

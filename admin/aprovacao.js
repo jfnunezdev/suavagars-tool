@@ -268,6 +268,27 @@
     list.appendChild(row)
   }
 
+  function normalizeExpiry (vacancy) {
+    const now = Date.now()
+    const createdAt = new Date(vacancy && vacancy.createdAt)
+    const createdMs = Number.isNaN(createdAt.getTime()) ? now : createdAt.getTime()
+    const expiresInDays = Number(vacancy && vacancy.expiresInDays) === 30 ? 30 : 15
+    const expiresAt = new Date(vacancy && vacancy.expiresAt)
+    const expiresMs = Number.isNaN(expiresAt.getTime()) ? createdMs + expiresInDays * 86400000 : expiresAt.getTime()
+    return { createdMs, expiresInDays, expiresMs, expired: expiresMs <= now }
+  }
+
+  function vacancyStatusLabel (vacancy) {
+    const expiry = normalizeExpiry(vacancy)
+    if (expiry.expired) { return { text: "Expirada", className: "status-badge status-badge--expired" } }
+    const remainingMs = Math.max(0, expiry.expiresMs - Date.now())
+    const days = Math.max(1, Math.ceil(remainingMs / 86400000))
+    return {
+      text: "Ativa • " + days + " dia" + (days === 1 ? "" : "s") + " restante" + (days === 1 ? "" : "s"),
+      className: "status-badge status-badge--active"
+    }
+  }
+
   function createEmptyState (message) {
     const wrapper = document.createElement("div")
     wrapper.className = "empty-state"
@@ -384,29 +405,46 @@
       publishedList.appendChild(createEmptyState("Nenhuma vaga publicada no momento."))
       return
     }
-    publishedStatus.textContent = "Estas vagas aparecem na página pública."
+    const activeCount = vacancies.filter(function (vacancy) { return !normalizeExpiry(vacancy).expired }).length
+    publishedStatus.textContent = activeCount + " vaga(s) ativa(s) no site. Vagas expiradas ficam visíveis aqui para renovação."
     vacancies.forEach(function (vacancy) {
       const card = document.createElement("article")
       card.className = "card manager-card"
       const title = document.createElement("h3")
       title.textContent = vacancy.role || "Cargo a consultar"
       card.appendChild(title)
+
+      const status = vacancyStatusLabel(vacancy)
+      const badge = document.createElement("p")
+      badge.className = status.className
+      badge.textContent = status.text
+      card.appendChild(badge)
+
       const details = document.createElement("dl")
       details.className = "manager-details"
       ;[
         ["Empresa", vacancy.company],
         ["Cidade", vacancy.city],
         ["Salário", vacancy.salary],
-        ["Tipo", vacancy.contractType]
+        ["Tipo", vacancy.contractType],
+        ["Vigência", (Number(vacancy.expiresInDays) === 30 ? "30" : "15") + " dias"],
+        ["Expira em", new Date(normalizeExpiry(vacancy).expiresMs).toLocaleString("pt-BR")]
       ].forEach(function (detail) {
         addDetail(details, detail[0], detail[1])
       })
       card.appendChild(details)
-      addActionButton(card, "EXCLUIR VAGA PUBLICADA", "reject-button", function (event) {
+
+      const actions = document.createElement("div")
+      actions.className = "manager-card-actions"
+      addActionButton(actions, "RENOVAR (+15 DIAS)", "secondary", function (event) {
+        renewVacancy(vacancy.id, event.currentTarget)
+      })
+      addActionButton(actions, "EXCLUIR VAGA PUBLICADA", "reject-button", function (event) {
         if (window.confirm("Excluir a vaga de " + (vacancy.role || "cargo") + " do site?")) {
           deleteVacancy(vacancy.id, event.currentTarget)
         }
       })
+      card.appendChild(actions)
       publishedList.appendChild(card)
     })
   }
@@ -571,6 +609,32 @@
       if (spinner) {
         spinner.hidden = true
       }
+    }
+  }
+
+  async function renewVacancy (id, button) {
+    button.disabled = true
+    button.setAttribute("aria-busy", "true")
+    const spinner = button.querySelector(".spinner")
+    if (spinner) { spinner.hidden = false }
+    publishedStatus.textContent = "Renovando vaga..."
+    try {
+      const response = await fetch("/api/vagas", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ id, action: "renew", days: 15 })
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        throw new Error(apiErrorMessage(result, "Não foi possível renovar a vaga."))
+      }
+      await loadManagerData()
+    } catch (error) {
+      publishedStatus.textContent = apiErrorMessage(error, "Não foi possível renovar a vaga.")
+      button.disabled = false
+      button.setAttribute("aria-busy", "false")
+      const spinnerNode = button.querySelector(".spinner")
+      if (spinnerNode) { spinnerNode.hidden = true }
     }
   }
 

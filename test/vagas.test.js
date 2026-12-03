@@ -2,7 +2,11 @@
 
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { validateVacancy } = require("../api/vagas")
+const {
+  validateVacancy,
+  normalizeVacancyRecord,
+  isExpiredVacancy
+} = require("../api/vagas")
 
 const validVacancy = {
   role: "Atendente",
@@ -21,8 +25,11 @@ test("validateVacancy accepts a complete vacancy", () => {
   assert.equal(vaga.salary, "R$ 2.500,00")
   assert.equal(vaga.contractType, "CLT (Efetivo)")
   assert.equal(vaga.link, "https://example.com/vaga")
+  assert.equal(vaga.expiresInDays, 15)
   assert.ok(vaga.id)
   assert.ok(vaga.createdAt)
+  assert.ok(vaga.expiresAt)
+  assert.ok(new Date(vaga.expiresAt).getTime() > new Date(vaga.createdAt).getTime())
 })
 
 test("validateVacancy rejects missing role", () => {
@@ -65,4 +72,25 @@ test("validateVacancy rejects non-object body", () => {
 
 test("validateVacancy rejects link with credentials", () => {
   assert.throws(() => validateVacancy({ ...validVacancy, link: "https://user:pass@example.com/vaga" }), /link público HTTP ou HTTPS/)
+})
+
+test("validateVacancy supports 15 or 30 day expiration", () => {
+  const vaga15 = validateVacancy({ ...validVacancy, expiresInDays: 15, createdAt: "2026-01-01T00:00:00.000Z" })
+  const vaga30 = validateVacancy({ ...validVacancy, expiresInDays: 30, createdAt: "2026-01-01T00:00:00.000Z" })
+  assert.equal(vaga15.expiresAt, "2026-01-16T00:00:00.000Z")
+  assert.equal(vaga30.expiresAt, "2026-01-31T00:00:00.000Z")
+  assert.throws(() => validateVacancy({ ...validVacancy, expiresInDays: 7 }), /vigência válida/)
+})
+
+test("normalizeVacancyRecord fills missing legacy expiration", () => {
+  const normalized = normalizeVacancyRecord({ ...validVacancy, id: "1", createdAt: "2026-01-01T00:00:00.000Z" })
+  assert.equal(normalized.expiresInDays, 15)
+  assert.equal(normalized.expiresAt, "2026-01-16T00:00:00.000Z")
+})
+
+test("isExpiredVacancy detects expired vacancies", () => {
+  const active = { ...validVacancy, id: "1", createdAt: "2026-01-01T00:00:00.000Z", expiresInDays: 15, expiresAt: "2099-01-16T00:00:00.000Z" }
+  const expired = { ...active, expiresAt: "2020-01-16T00:00:00.000Z" }
+  assert.equal(isExpiredVacancy(active, new Date("2026-01-10T00:00:00.000Z")), false)
+  assert.equal(isExpiredVacancy(expired, new Date("2026-01-10T00:00:00.000Z")), true)
 })
