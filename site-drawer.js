@@ -105,6 +105,9 @@
         <button type="button" data-drawer-view="jobs">Vagas abertas</button>
         <button type="button" data-drawer-view="search">Buscar</button>
         <a href="https://wa.me/5554996077805?text=Ol%C3%A1%2C%20sou%20empresa%20e%20quero%20publicar%20uma%20vaga%20no%20Sua%20Vaga%20RS" target="_blank" rel="noopener noreferrer">Falar com atendente</a>
+        <a href="sobre.html">Sobre nós</a>
+        <a href="privacidade.html">Privacidade</a>
+        <a href="termos.html">Termos de uso</a>
       </nav>
       <div id="drawer-content" class="drawer-content" hidden>
         ${searchView}
@@ -472,10 +475,118 @@
     })
   }
 
+  function setupDraggableFab (fab) {
+    if (!fab || fab.dataset.dragReady === "true") { return }
+    fab.dataset.dragReady = "true"
+    const edgeGap = 8
+    let pointerId = null
+    let startX = 0
+    let startY = 0
+    let originLeft = 0
+    let originTop = 0
+    let dragging = false
+
+    function bounds () {
+      const rect = fab.getBoundingClientRect()
+      return {
+        minLeft: edgeGap,
+        maxLeft: Math.max(edgeGap, window.innerWidth - rect.width - edgeGap),
+        minTop: edgeGap,
+        maxTop: Math.max(edgeGap, window.innerHeight - rect.height - edgeGap)
+      }
+    }
+
+    function clamp (value, min, max) {
+      return Math.min(Math.max(value, min), max)
+    }
+
+    function place (left, top) {
+      fab.style.left = `${left}px`
+      fab.style.top = `${top}px`
+      fab.style.right = "auto"
+      fab.style.bottom = "auto"
+    }
+
+    function onPointerDown (event) {
+      if (event.button != null && event.button !== 0) { return }
+      const rect = fab.getBoundingClientRect()
+      pointerId = event.pointerId
+      dragging = false
+      startX = event.clientX
+      startY = event.clientY
+      originLeft = rect.left
+      originTop = rect.top
+      fab.classList.remove("is-settling")
+      place(rect.left, rect.top)
+      if (fab.setPointerCapture) {
+        try { fab.setPointerCapture(pointerId) } catch (error) { /* ignore */ }
+      }
+    }
+
+    function onPointerMove (event) {
+      if (pointerId == null || event.pointerId !== pointerId) { return }
+      const deltaX = event.clientX - startX
+      const deltaY = event.clientY - startY
+      if (!dragging && Math.hypot(deltaX, deltaY) < 6) { return }
+      if (!dragging) {
+        dragging = true
+        fab.classList.add("is-dragging")
+      }
+      event.preventDefault()
+      const limit = bounds()
+      place(
+        clamp(originLeft + deltaX, limit.minLeft, limit.maxLeft),
+        clamp(originTop + deltaY, limit.minTop, limit.maxTop)
+      )
+    }
+
+    function finishDrag (event) {
+      if (pointerId == null || (event && event.pointerId != null && event.pointerId !== pointerId)) { return }
+      if (fab.releasePointerCapture) {
+        try { fab.releasePointerCapture(pointerId) } catch (error) { /* ignore */ }
+      }
+      pointerId = null
+      fab.classList.remove("is-dragging")
+      if (!dragging) { return }
+      dragging = false
+      const rect = fab.getBoundingClientRect()
+      const limit = bounds()
+      const snapLeft = rect.left + rect.width / 2 < window.innerWidth / 2 ? limit.minLeft : limit.maxLeft
+      const snapTop = clamp(rect.top, limit.minTop, limit.maxTop)
+      fab.classList.add("is-settling")
+      place(snapLeft, snapTop)
+      fab.dataset.suppressClick = "true"
+      window.setTimeout(function () { fab.dataset.suppressClick = "" }, 350)
+      window.setTimeout(function () { fab.classList.remove("is-settling") }, 260)
+    }
+
+    function clampToViewport () {
+      if (!fab.style.left) { return }
+      const rect = fab.getBoundingClientRect()
+      const limit = bounds()
+      place(
+        clamp(rect.left, limit.minLeft, limit.maxLeft),
+        clamp(rect.top, limit.minTop, limit.maxTop)
+      )
+    }
+
+    fab.addEventListener("pointerdown", onPointerDown)
+    fab.addEventListener("pointermove", onPointerMove)
+    fab.addEventListener("pointerup", finishDrag)
+    fab.addEventListener("pointercancel", finishDrag)
+    fab.addEventListener("dragstart", function (event) { event.preventDefault() })
+    window.addEventListener("resize", clampToViewport)
+  }
+
   document.querySelectorAll("[data-drawer-open]").forEach(function (button) {
     button.addEventListener("click", function () {
+      if (button.dataset.suppressClick === "true") {
+        button.dataset.suppressClick = ""
+        return
+      }
       openDrawer(button.getAttribute("data-drawer-open") || "menu")
     })
+    if (button.classList.contains("floating-publish-bubble")) { setupDraggableFab(button) }
   })
 
   siteNavigation.addEventListener("click", function (event) {

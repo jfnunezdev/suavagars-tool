@@ -20,6 +20,15 @@
       </button>
     </div>
   </header>
+  <nav class="quick-tabs" aria-label="Navegação rápida">
+    <div class="quick-tabs__track">
+      <a class="quick-tabs__link" href="index.html">Início</a>
+      <a class="quick-tabs__link" href="vagas.html">Vagas</a>
+      <button class="quick-tabs__link" type="button" data-drawer-open="application">Empresas</button>
+      <a class="quick-tabs__link" href="sobre.html">Sobre</a>
+      <a class="quick-tabs__link" href="privacidade.html">Privacidade</a>
+    </div>
+  </nav>
 
   <main class="terms-content">
     <h1>Termos de Uso</h1>
@@ -57,7 +66,10 @@
   </footer>
 
   <button type="button" class="floating-publish-bubble" data-drawer-open="application" aria-label="Divulgue sua vaga no Sua Vaga RS. É grátis.">
-    <span class="floating-publish-bubble__label">+ Divulgue sua vaga</span>
+    <span class="floating-publish-bubble__icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3Z"></path><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path></svg>
+    </span>
+    <span class="floating-publish-bubble__label">Divulgar</span>
   </button>
 
   <script src="/site-drawer.js"></script>

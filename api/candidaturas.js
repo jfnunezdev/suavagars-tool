@@ -7,6 +7,7 @@ const { isAdminRequest, sendUnauthorized } = require("../lib/admin-auth")
 const { publishApplication } = require("./vagas")
 const { isSameOriginRequest } = require("../lib/csrf")
 const { notifyNewApplication } = require("../lib/web-push")
+const { formatSalary } = require("../lib/format")
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_APPLICATIONS = 100
@@ -114,7 +115,7 @@ function validateApplication (body) {
     role: requiredText(body.role, "o cargo", 160),
     company: requiredText(body.company, "o nome da empresa", 160),
     city: requiredText(body.city, "a cidade", 120),
-    salary: boundedText(body.salary, "salário", 120, "A consultar"),
+    salary: formatSalary(boundedText(body.salary, "salário", 120, "A consultar")),
     model: boundedText(body.model, "modelo de trabalho", 100, ""),
     contractType: requiredText(body.contractType, "o tipo de contratação", 100),
     schedule: boundedText(body.schedule, "horário", 200, ""),

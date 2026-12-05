@@ -5,6 +5,7 @@ const path = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { isAdminRequest, sendUnauthorized } = require("../lib/admin-auth")
 const { isSameOriginRequest } = require("../lib/csrf")
+const { formatSalary } = require("../lib/format")
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_VACANCIES = 100
@@ -147,7 +148,7 @@ function validateVacancy (body) {
     role,
     company: boundedText(body.company, "empresa", 160, "A consultar"),
     city: boundedText(body.city, "cidade", 120, "A consultar"),
-    salary: boundedText(body.salary, "salário", 120, "A consultar"),
+    salary: formatSalary(boundedText(body.salary, "salário", 120, "A consultar")),
     contractType: boundedText(body.contractType, "tipo", 100, "A consultar"),
     link,
     createdAt: createdAtDate.toISOString(),
