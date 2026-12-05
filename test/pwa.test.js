@@ -112,6 +112,46 @@ test("the admin page has one login, one manifest and the two views", function ()
   assert.ok(!html.includes("?pwa="))
 })
 
+test("the admin editor only exposes the link draft flow", function () {
+  const html = readFile("admin/index.html")
+  const editor = readFile("admin/editor.js")
+  const css = readFile("admin/admin.css")
+  assert.match(html, /id="linkVaga"/)
+  assert.match(html, /id="fetch-button"/)
+  assert.match(html, /Extrair borrador/)
+  assert.doesNotMatch(html, /TEXTO COLADO/)
+  assert.doesNotMatch(html, /id="vacancy-text"/)
+  assert.doesNotMatch(html, /draft-mode-text/)
+  assert.doesNotMatch(editor, /draftMode/)
+  assert.doesNotMatch(editor, /vacancy-text/)
+  assert.doesNotMatch(css, /draft-mode-switch|#vacancy-text/)
+})
+
+test("the admin editor places the clear action with the link tools and gives generate-post full width", function () {
+  const html = readFile("admin/index.html")
+  const css = readFile("admin/admin.css")
+  const draftActions = html.match(
+    /<div class="button-row two editor-draft-actions">([\s\S]*?)<\/div>/
+  )
+  const generateActions = html.match(
+    /<div class="button-row generate-actions">([\s\S]*?)<\/div>/
+  )
+  assert.ok(draftActions, "expected the top draft actions row")
+  assert.match(draftActions[1], /id="fetch-button"/)
+  assert.match(draftActions[1], /id="new-job"/)
+  assert.ok(generateActions, "expected the generate actions row")
+  assert.match(generateActions[1], /id="generate-post"/)
+  assert.doesNotMatch(generateActions[1], /id="new-job"/)
+  assert.ok(
+    html.indexOf("id=\"new-job\"") < html.indexOf("id=\"generate-post\""),
+    "the clear action should appear before generate-post"
+  )
+  assert.match(
+    css,
+    /\.generate-actions\s*\{[^}]*grid-template-columns:\s*1fr/
+  )
+})
+
 test("legacy editor and manager pages no longer exist", function () {
   assert.ok(!fs.existsSync(path.join(root, "ferramenta.html")))
   assert.ok(!fs.existsSync(path.join(root, "gestor.html")))

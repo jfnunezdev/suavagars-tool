@@ -16,7 +16,11 @@ const {
   removeDuplicateRequirementText,
   extractSalaryFromText,
   normalizeSchedule,
-  parseAttributes,
+  extractMetaTags,
+  microdataValue,
+  cleanJobTitle,
+  selectBestJobPosting,
+  extractLinkDetails,
   isTokenLike,
   collectJobPostings,
   valueText,
@@ -446,15 +450,19 @@ function extractPage (html, source) {
       // Other structured data and visible text are still parsed below.
     }
   }
-  const job = postings[0]
+  const job = selectBestJobPosting(postings)
   const jobDescription = job ? cleanPageText(job.description) : ""
   if (job) {
-    result.title = valueText(job.title)
-    result.company = valueText(job.hiringOrganization && job.hiringOrganization.name)
+    const jobTitle = valueText(job.title) || valueText(job.name)
+    result.title = jobTitle
+    result.company = valueText(job.hiringOrganization && (job.hiringOrganization.name || job.hiringOrganization)) ||
+      valueText(job.company || job.employer)
     result.city = locationText(job.jobLocation || job.applicantLocationRequirements)
-    result.model = /telecommute/i.test(valueText(job.jobLocationType)) ? "Remoto" : ""
-    result.salary = salaryText(job.baseSalary)
-    result.contractType = normalizeContractType(job.employmentType)
+    result.model = /telecommute|remote|trabalho\s+remoto/i.test(valueText(job.jobLocationType))
+      ? "Remoto"
+      : ""
+    result.salary = salaryText(job.baseSalary || job.estimatedSalary)
+    result.contractType = normalizeContractType(valueText(job.employmentType))
     result.schedule = valueText(job.workHours)
     result.activities = valueText(job.responsibilities) ||
       labeledSection(jobDescription, "activities")
@@ -464,16 +472,10 @@ function extractPage (html, source) {
     ].map(valueText).filter(Boolean).join("; ") || labeledSection(jobDescription, "requirements")
   }
 
-  const meta = {}
-  const metaPattern = /<meta\b[^>]*>/gi
-  let metaMatch
-  while ((metaMatch = metaPattern.exec(html))) {
-    const attributes = parseAttributes(metaMatch[0])
-    const key = String(attributes.name || attributes.property || "").toLowerCase()
-    if (key && attributes.content) { meta[key] = attributes.content }
-  }
+  const meta = extractMetaTags(html)
   const pageTitleMatch = html.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)
   const titleMeta = meta["job:title"] || meta["og:title"] || meta["twitter:title"] ||
+    microdataValue(html, ["title", "name"]) ||
     (pageTitleMatch && cleanText(pageTitleMatch[1])) || ""
   const htmlCandidates = extractHtmlCandidates(html)
   if (!titleIsUsable(result.title)) {
@@ -487,6 +489,7 @@ function extractPage (html, source) {
     company: "company",
     "job:location": "city",
     location: "city",
+    "og:locality": "city",
     "job:location_type": "model",
     workstyle: "model",
     "job:salary": "salary",
@@ -507,8 +510,29 @@ function extractPage (html, source) {
     if (!result[field] && meta[key]) { result[field] = cleanText(meta[key]) }
   })
 
-  const description = [meta.description, meta["og:description"], meta["twitter:description"]]
-    .filter(Boolean).map(cleanPageText).join("\n")
+  const microFields = {
+    company: ["hiringOrganization", "company", "organization"],
+    city: ["jobLocation", "addressLocality", "location"],
+    model: ["jobLocationType"],
+    salary: ["baseSalary", "salary"],
+    contractType: ["employmentType"],
+    schedule: ["workHours"],
+    activities: ["responsibilities"],
+    benefits: ["jobBenefits", "benefits"],
+    requirements: ["qualifications", "requirements", "skills"]
+  }
+  Object.keys(microFields).forEach((field) => {
+    if (!result[field]) {
+      result[field] = cleanText(microdataValue(html, microFields[field]))
+    }
+  })
+
+  const description = [
+    meta.description,
+    meta["og:description"],
+    meta["twitter:description"],
+    microdataValue(html, ["description"])
+  ].filter(Boolean).map(cleanPageText).join("\n")
   const visible = cleanPageText(html)
   const text = `${description}\n${htmlCandidates.contentText}\n${visible}`
 
@@ -518,10 +542,11 @@ function extractPage (html, source) {
   if (!result.company && result.title) {
     const titleParts = result.title.split(/\s+[|–—-]\s+/).map((part) => part.trim()).filter(Boolean)
     const companyCandidate = titleParts.slice(1).join(" - ")
-      .replace(/\s*[|–—-]\s*(?:Catho|Indeed|Gupy|InfoJobs|LinkedIn|Google Jobs).*$/i, "").trim()
+      .replace(/\s*[|–—-]\s*(?:Catho|Indeed|Gupy|InfoJobs|Infojobs|LinkedIn|Trabalha Brasil|Vagas\.com|Empregos\.com\.br|Google Jobs|Glassdoor|SINE|BNE).*$/i, "")
+      .trim()
     if (titleParts.length > 1 && titleIsUsable(titleParts[0]) &&
         !findCityInText(companyCandidate) && !isTokenLike(companyCandidate) &&
-        !/^(?:catho|indeed|gupy|infojobs|linkedin|google(?: jobs)?|instagram)$/i.test(companyCandidate)) {
+        !/^(?:catho|indeed|gupy|infojobs|linkedin|trabalha\s*brasil|vagas\.com|empregos\.com\.br|google(?: jobs)?|glassdoor|instagram|sine|bne)$/i.test(companyCandidate)) {
       result.company = companyCandidate
     }
   }
@@ -534,6 +559,7 @@ function extractPage (html, source) {
     result.activities = labeledSection(htmlCandidates.contentText, "activities") ||
       labeledSection(jobDescription, "activities") ||
       cleanSectionText(jobDescription) ||
+      cleanSectionText(description) ||
       cleanSectionText(activityItems.slice(0, 8).join("; "))
   }
   if (!result.benefits) {
@@ -545,11 +571,15 @@ function extractPage (html, source) {
       /\b(?:requisitos?|qualifica[cç][oõ]es?|experi[eê]ncia|ensino (?:m[eé]dio|superior)|CNH|disponibilidade|conhecimento)\b/i)
   }
   if (!result.model) {
-    const modelMatch = text.match(/\b(remoto|híbrido|hibrido|presencial)\b/i)
-    if (modelMatch) { result.model = modelMatch[1].charAt(0).toUpperCase() + modelMatch[1].slice(1).toLowerCase() }
+    const modelMatch = text.match(/\b(remoto|híbrido|hibrido|presencial|home\s*office)\b/i)
+    if (modelMatch) {
+      result.model = modelMatch[1].charAt(0).toUpperCase() + modelMatch[1].slice(1).toLowerCase()
+    }
   }
   const salaryFromText = extractSalaryFromText(text)
-  if (salaryFromText) { result.salary = salaryFromText }
+  if (salaryFromText && (!result.salary || !/\d/.test(result.salary))) {
+    result.salary = salaryFromText
+  }
   if (!result.contractType) {
     result.contractType = normalizeContractType((text.match(/\b(?:CLT|efetivo|aut[oô]nomo|aut[oô]noma|temporário|estágio|PJ|diarista|full.?time|part.?time)\b/i) || [""])[0])
   } else {
@@ -566,10 +596,14 @@ function extractPage (html, source) {
   }
   const cityFromText = findCityInText(`${text}\n${jobDescription}`)
   if (cityFromText && (!result.city || isStateOnlyLocation(result.city))) { result.city = cityFromText }
+  const linkDetails = extractLinkDetails(source)
+  if (!result.company && linkDetails.company) { result.company = linkDetails.company }
+  if (!result.city && linkDetails.city) { result.city = linkDetails.city }
   result.city = normalizeCityValue(result.city)
   result.benefits = cleanBenefitsText(result.benefits)
   result.requirements = removeDuplicateRequirementText(result.requirements, result.activities, result.benefits)
 
+  result.title = cleanJobTitle(result.title)
   if (!titleIsUsable(result.title)) { result.title = "" }
 
   for (const field of ["title", "company", "city", "model", "salary", "contractType", "schedule", "activities", "benefits", "requirements"]) {

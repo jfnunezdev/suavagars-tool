@@ -18,11 +18,6 @@
   const instagramStatus = document.getElementById("instagram-status")
   const whatsappStatus = document.getElementById("whatsapp-status")
   const fetchStatus = document.getElementById("fetch-status")
-  const draftModeLink = document.getElementById("draft-mode-link")
-  const draftModeText = document.getElementById("draft-mode-text")
-  const draftLinkPanel = document.getElementById("draft-link-panel")
-  const draftTextPanel = document.getElementById("draft-text-panel")
-  const vacancyTextInput = document.getElementById("vacancy-text")
   const draftFeedback = document.getElementById("draft-feedback")
   const draftFilled = document.getElementById("draft-filled")
   const draftMissing = document.getElementById("draft-missing")
@@ -45,7 +40,6 @@
   let generatedImageBlob = null
   let manualFields = {}
   let lastAutoValues = {}
-  let draftMode = "link"
 
   const editableFields = {
     company: companyInput,
@@ -76,25 +70,6 @@
     editableFields[key].addEventListener("change", function () {
       manualFields[key] = true
     })
-  })
-
-  function setDraftMode (mode) {
-    draftMode = mode === "text" ? "text" : "link"
-    const showLink = draftMode === "link"
-    draftModeLink.setAttribute("aria-selected", showLink ? "true" : "false")
-    draftModeText.setAttribute("aria-selected", showLink ? "false" : "true")
-    draftLinkPanel.hidden = !showLink
-    draftTextPanel.hidden = showLink
-    fetchStatus.textContent = ""
-  }
-
-  draftModeLink.addEventListener("click", function () {
-    setDraftMode("link")
-    linkInput.focus()
-  })
-  draftModeText.addEventListener("click", function () {
-    setDraftMode("text")
-    vacancyTextInput.focus()
   })
 
   function renderDraftFeedback (data, filled) {
@@ -1266,14 +1241,12 @@
       return
     }
     linkInput.value = ""
-    vacancyTextInput.value = ""
     Object.keys(editableFields).forEach(function (field) {
       editableFields[field].value = ""
     })
     if (expiresInDaysInput) { expiresInDaysInput.value = "15" }
     manualFields = {}
     lastAutoValues = {}
-    setDraftMode("link")
     draftFeedback.hidden = true
     draftFilled.textContent = ""
     draftMissing.textContent = ""
@@ -1301,31 +1274,19 @@
   })
 
   document.getElementById("fetch-button").addEventListener("click", async function () {
-    let requestBody
-    if (draftMode === "text") {
-      const text = vacancyTextInput.value.trim()
-      if (!text) {
-        fetchStatus.textContent = "Cole o texto da vaga antes de extrair o borrador."
-        vacancyTextInput.focus()
-        return
+    const link = getValidLink()
+    if (!link) {
+      if (!manualFields.role && roleInput.value.trim() === lastAutoValues.role) {
+        roleInput.value = ""
+        delete lastAutoValues.role
       }
-      requestBody = { text }
-    } else {
-      const link = getValidLink()
-      if (!link) {
-        if (!manualFields.role && roleInput.value.trim() === lastAutoValues.role) {
-          roleInput.value = ""
-          delete lastAutoValues.role
-        }
-        const enteredLink = linkInput.value.trim()
-        fetchStatus.textContent = !enteredLink
-          ? "Cole o link público da vaga antes de extrair o borrador."
-          : isSensitiveLink(enteredLink)
-            ? "Por segurança, só é possível consultar links públicos sem credenciais, tokens ou endereços locais."
-            : "Cole um link público válido começando com http:// ou https://."
-        return
-      }
-      requestBody = { link }
+      const enteredLink = linkInput.value.trim()
+      fetchStatus.textContent = !enteredLink
+        ? "Cole o link público da vaga antes de extrair o borrador."
+        : isSensitiveLink(enteredLink)
+          ? "Por segurança, só é possível consultar links públicos sem credenciais, tokens ou endereços locais."
+          : "Cole um link público válido começando com http:// ou https://."
+      return
     }
 
     const button = document.getElementById("fetch-button")
@@ -1336,15 +1297,13 @@
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     spinner.hidden = false
-    fetchStatus.textContent = draftMode === "text"
-      ? "Extraindo dados do texto colado..."
-      : "Lendo o link e preparando o borrador. Isso pode levar alguns segundos..."
+    fetchStatus.textContent = "Lendo o link e preparando o borrador. Isso pode levar alguns segundos..."
     try {
       const response = await fetch("/api/vaga", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(requestBody)
+        body: JSON.stringify({ link })
       })
       const data = await response.json()
       if (!response.ok) {
@@ -1354,14 +1313,6 @@
       }
       applyApiDetails(data, filled)
       const draftLink = data && data.draft && data.draft.link
-      if (draftMode === "text") {
-        linkInput.value =
-          draftLink &&
-          /^https?:\/\//i.test(draftLink) &&
-          !isSensitiveLink(draftLink)
-            ? draftLink
-            : ""
-      }
       fillFromLink(linkInput.value.trim() || draftLink, filled, true)
       if (!manualFields.role && !isPlausibleJobTitle(roleInput.value)) {
         roleInput.value = ""
@@ -1371,11 +1322,10 @@
       const statusLabels = {
         ok: "Link lido e borrador preparado. Confira os campos antes de gerar o post.",
         blocked:
-          "O portal bloqueou a leitura. O texto colado foi usado como respaldo quando disponível.",
+          "O portal bloqueou a leitura automática. Confira os dados extraídos do link antes de gerar o post.",
         timeout:
-          "O portal demorou demais para responder. O texto colado foi usado como respaldo quando disponível.",
-        partial: "Borrador parcial. Confira os dados faltantes antes de gerar o post.",
-        "text-only": "Borrador preparado a partir do texto colado."
+          "O portal demorou demais para responder. Confira os dados extraídos do link antes de gerar o post.",
+        partial: "Borrador parcial. Confira os dados faltantes antes de gerar o post."
       }
       fetchStatus.textContent =
         statusLabels[data.sourceStatus] ||

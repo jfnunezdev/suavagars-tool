@@ -119,3 +119,35 @@ test("buildDraft truncates long fields safely", () => {
   const result = buildDraft({ ...baseDraft, company: "Loja Teste ".repeat(50) })
   assert.ok(result.draft.company.length <= 160)
 })
+
+test("buildDraft derives role and city from portal links when the page is unavailable", () => {
+  const catho = buildDraft({}, {
+    source: "https://www.catho.com.br/vagas/atendente-de-loja/caxias-do-sul-rs/123"
+  })
+  assert.equal(catho.draft.role, "Atendente de Loja")
+  assert.equal(catho.draft.city, "Caxias do Sul - RS")
+
+  const trabalhaBrasil = buildDraft({}, {
+    source: "https://www.trabalhabrasil.com.br/vagas-de-emprego/repositor/caxias-do-sul-rs/456"
+  })
+  assert.equal(trabalhaBrasil.draft.role, "Repositor")
+  assert.equal(trabalhaBrasil.draft.city, "Caxias do Sul - RS")
+
+  const infoJobs = buildDraft({}, {
+    source: "https://www.infojobs.com.br/vagas/vendedor/caxias-do-sul-rs/789"
+  })
+  assert.equal(infoJobs.draft.role, "Vendedor")
+  assert.equal(infoJobs.draft.city, "Caxias do Sul - RS")
+})
+
+test("buildDraft uses query parameters from job portals", () => {
+  const indeed = buildDraft({}, {
+    source: "https://br.indeed.com/viewjob?jk=abc123&q=Atendente+de+Loja&l=Caxias+do+Sul%2C+RS"
+  })
+  assert.equal(indeed.draft.role, "Atendente de Loja")
+  assert.equal(indeed.draft.city, "Caxias do Sul - RS")
+
+  const gupy = buildDraft({}, { source: "https://empresa.gupy.io/acme/jobs/12345" })
+  assert.equal(gupy.draft.company, "Acme")
+  assert.equal(gupy.draft.link, "https://empresa.gupy.io/acme/jobs/12345")
+})

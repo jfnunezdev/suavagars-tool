@@ -115,6 +115,19 @@ test("POST /api/vaga falls back to pasted text when the link is blocked", async 
   assert.ok(result.data.warnings.some((warning) => warning.includes("respaldo")))
 })
 
+test("POST /api/vaga derives draft fields from the link when the page is unavailable", async () => {
+  const result = await callHandler(
+    createRequest({
+      link: "https://portal.example/vagas/atendente-de-loja/caxias-do-sul-rs/123"
+    })
+  )
+  assert.equal(result.statusCode, 200)
+  assert.equal(result.data.sourceStatus, "blocked")
+  assert.equal(result.data.draft.role, "Atendente de Loja")
+  assert.equal(result.data.draft.city, "Caxias do Sul - RS")
+  assert.equal(result.data.draft.link, "https://portal.example/vagas/atendente-de-loja/caxias-do-sul-rs/123")
+})
+
 test("POST /api/vaga rejects oversized bodies", async () => {
   const result = await callHandler(createRequest({ text: "x".repeat(70 * 1024) }))
   assert.equal(result.statusCode, 413)

@@ -80,3 +80,81 @@ test("extractPage normalizes contract type from text", () => {
   const result = extractPage(html, source)
   assert.equal(result.contractType, "PJ")
 })
+
+test("extractPage reads Open Graph metadata and cleans portal suffixes", () => {
+  const html = `
+    <html>
+      <head>
+        <meta property="og:title" content="Operador de Caixa | Catho" />
+        <meta property="og:description" content="Atendimento ao cliente e operação de caixa." />
+        <meta property="og:locality" content="Caxias do Sul - RS" />
+        <meta name="job:company" content="Mercado Central" />
+        <meta name="job:salary" content="R$ 2.200,00" />
+        <meta name="job:employment_type" content="CLT" />
+        <meta name="job:work_hours" content="Segunda a sexta, das 8h às 18h" />
+        <meta name="job:benefits" content="Vale refeição; Plano de saúde" />
+        <meta name="job:qualifications" content="Ensino médio completo" />
+      </head>
+      <body></body>
+    </html>
+  `
+  const result = extractPage(
+    html,
+    "https://www.catho.com.br/vagas/operador-de-caixa/caxias-do-sul-rs/123"
+  )
+  assert.equal(result.title, "Operador de Caixa")
+  assert.equal(result.company, "Mercado Central")
+  assert.equal(result.city, "Caxias do Sul - RS")
+  assert.ok(result.salary.includes("2.200"))
+  assert.equal(result.contractType, "CLT (Efetivo)")
+  assert.ok(result.schedule.includes("Segunda a sexta"))
+  assert.ok(result.benefits.includes("Vale refeição"))
+  assert.ok(result.requirements.includes("Ensino médio"))
+})
+
+test("extractPage reads schema.org microdata when JSON-LD is missing", () => {
+  const html = `
+    <html>
+      <body>
+        <div itemscope itemtype="https://schema.org/JobPosting">
+          <h1 itemprop="title">Auxiliar de Produção</h1>
+          <span itemprop="hiringOrganization"><span itemprop="name">Fábrica X</span></span>
+          <span itemprop="jobLocation">Bento Gonçalves - RS</span>
+        </div>
+      </body>
+    </html>
+  `
+  const result = extractPage(html, "https://www.infojobs.com.br/vagas/auxiliar-de-producao")
+  assert.equal(result.title, "Auxiliar de Produção")
+  assert.equal(result.company, "Fábrica X")
+  assert.equal(result.city, "Bento Gonçalves - RS")
+})
+
+test("extractPage selects the most complete JSON-LD JobPosting", () => {
+  const html = `
+    <html>
+      <head>
+        <script type="application/ld+json">
+          { "@context": "https://schema.org", "@type": "JobPosting", "title": "Vaga" }
+        </script>
+        <script type="application/ld+json">
+          {
+            "@context": "https://schema.org",
+            "@type": "JobPosting",
+            "title": "Analista de Logística",
+            "hiringOrganization": { "name": "Transportes Sul" },
+            "jobLocation": { "address": { "addressLocality": "Porto Alegre", "addressRegion": "RS", "addressCountry": "BR" } },
+            "description": "<p>Planejar rotas e acompanhar entregas.</p>",
+            "employmentType": "CLT"
+          }
+        </script>
+      </head>
+      <body></body>
+    </html>
+  `
+  const result = extractPage(html, "https://www.trabalhabrasil.com.br/vagas-de-emprego/analista-de-logistica")
+  assert.equal(result.title, "Analista de Logística")
+  assert.equal(result.company, "Transportes Sul")
+  assert.equal(result.city, "Porto Alegre - RS")
+  assert.ok(result.activities.includes("Planejar rotas"))
+})
