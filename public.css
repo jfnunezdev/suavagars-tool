@@ -825,7 +825,7 @@ footer {
     align-items: stretch;
     padding: 0 8px env(safe-area-inset-bottom, 0px);
     border-top: 1px solid var(--border);
-    background: rgba(255, 255, 255, .97);
+    background: #ffffff;
     box-shadow: 0 -4px 14px rgba(15, 23, 42, .08);
   }
   .legal-bar a {
@@ -875,6 +875,7 @@ footer {
   .application-section { padding: 30px 14px; }
   .application-form { padding: 15px; }
   .application-form .custom-select__panel { padding: 6px; }
+  .terms-content { padding-bottom: calc(var(--legal-bar-offset) + 74px); }
   .jobs-section { padding-bottom: calc(var(--legal-bar-offset) + 72px); }
   .floating-publish-bubble {
     right: calc(12px + env(safe-area-inset-right, 0px));

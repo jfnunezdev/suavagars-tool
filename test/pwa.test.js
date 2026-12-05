@@ -73,7 +73,7 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v7/)
+  assert.match(source, /svrs-public-v8/)
   assert.match(source, /PRIVATE_PATHS/)
   assert.match(source, /\/admin/)
   assert.match(source, /\/ferramenta/)
@@ -231,6 +231,7 @@ test("legal links stay reachable from a compact mobile bar and the drawer", func
   assert.match(css, /\.legal-bar \{ display: none; \}/)
   assert.match(css, /--legal-bar-offset: calc\(var\(--legal-bar-height\) \+ env\(safe-area-inset-bottom, 0px\)\)/)
   assert.match(css, /bottom: calc\(var\(--legal-bar-offset\) \+ var\(--fab-edge-gap\)\)/)
+  assert.match(css, /\.terms-content \{ padding-bottom: calc\(var\(--legal-bar-offset\) \+ 74px\); \}/)
   assert.match(drawer, /document\.getElementById\("legal-bar"\)/)
 })
 
