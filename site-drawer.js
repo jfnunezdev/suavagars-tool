@@ -95,9 +95,9 @@
         <button type="button" data-drawer-view="jobs">Vagas abertas</button>
         <button type="button" data-drawer-view="search">Buscar</button>
         <a href="https://wa.me/5554996077805?text=Ol%C3%A1%2C%20sou%20empresa%20e%20quero%20publicar%20uma%20vaga%20no%20Sua%20Vaga%20RS" target="_blank" rel="noopener noreferrer">Falar com atendente</a>
-        <a href="sobre.html">Sobre nós</a>
-        <a href="privacidade.html">Privacidade</a>
-        <a href="termos.html">Termos de uso</a>
+        <a href="sobre.html">Sobre Nós / Contato</a>
+        <a href="privacidade.html">Política de Privacidade</a>
+        <a href="termos.html">Termos de Uso</a>
       </nav>
       <div id="drawer-content" class="drawer-content" hidden>
         ${searchView}
@@ -163,6 +163,26 @@
       </div>
     </dialog>
   `)
+
+  const legalBarMarkup = `
+    <nav id="legal-bar" class="legal-bar" aria-label="Links legais e contato">
+      <a href="termos.html" aria-label="Termos de Uso">Termos</a>
+      <a href="privacidade.html" aria-label="Política de Privacidade">Privacidade</a>
+      <a href="sobre.html" aria-label="Sobre Nós e Contato">Contato</a>
+    </nav>
+  `
+  const floatingPublishButton = document.querySelector(".floating-publish-bubble")
+  if (floatingPublishButton) {
+    floatingPublishButton.insertAdjacentHTML("beforebegin", legalBarMarkup)
+  } else {
+    document.body.insertAdjacentHTML("beforeend", legalBarMarkup)
+  }
+  const currentPage = (location.pathname.split("/").pop() || "index.html").toLowerCase()
+  document.querySelectorAll("#legal-bar a").forEach(function (link) {
+    if (link.getAttribute("href").toLowerCase() === currentPage) {
+      link.setAttribute("aria-current", "page")
+    }
+  })
 
   const siteDrawer = document.getElementById("site-drawer")
   const siteNavigation = document.getElementById("site-navigation")
@@ -476,11 +496,14 @@
 
     function bounds () {
       const rect = fab.getBoundingClientRect()
+      const legalBar = document.getElementById("legal-bar")
+      const legalBarRect = legalBar ? legalBar.getBoundingClientRect() : null
+      const bottomEdge = legalBarRect && legalBarRect.height > 0 ? legalBarRect.top : window.innerHeight
       return {
         minLeft: edgeGap,
         maxLeft: Math.max(edgeGap, window.innerWidth - rect.width - edgeGap),
         minTop: edgeGap,
-        maxTop: Math.max(edgeGap, window.innerHeight - rect.height - edgeGap)
+        maxTop: Math.max(edgeGap, bottomEdge - rect.height - edgeGap)
       }
     }
 
