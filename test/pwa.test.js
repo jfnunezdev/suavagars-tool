@@ -251,6 +251,19 @@ test("public legal pages use the brand theme and accessible link/menu states", f
   assert.doesNotMatch(css, /#16a34a|#12833d|--green/)
 })
 
+test("GA4 loads exactly once on each public page and is not included in the admin", function () {
+  for (const page of ["index.html", "vagas.html", "privacidade.html", "termos.html", "sobre.html"]) {
+    const html = readFile(page)
+    assert.equal(
+      (html.match(/https:\/\/www\.googletagmanager\.com\/gtag\/js\?id=G-LN4X8BYNLZ/g) || []).length,
+      1,
+      page
+    )
+    assert.equal((html.match(/gtag\("config", "G-LN4X8BYNLZ"\)/g) || []).length, 1, page)
+  }
+  assert.doesNotMatch(readFile("admin/index.html"), /G-LN4X8BYNLZ/)
+})
+
 test("public site copy covers Rio Grande do Sul instead of Caxias do Sul", function () {
   const index = readFile("index.html")
   assert.match(index, /<title>SUAVAGARS - Vagas de emprego no Rio Grande do Sul<\/title>/)
