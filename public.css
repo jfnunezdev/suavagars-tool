@@ -10,9 +10,6 @@
   --muted: #64748B;
   --border: #E7E5E4;
   --header-height: 68px;
-  --legal-bar-height: 44px;
-  --legal-bar-offset: calc(var(--legal-bar-height) + env(safe-area-inset-bottom, 0px));
-  --fab-edge-gap: 10px;
 }
 
 * { box-sizing: border-box; }
@@ -184,7 +181,6 @@ body {
 }
 .brand-suffix { color: var(--orange); }
 .location { margin: 4px 0 0; color: var(--muted); font-size: 15px; font-weight: 700; }
-.legal-bar { display: none; }
 .floating-publish-bubble {
   position: fixed;
   z-index: 1001;
@@ -814,36 +810,6 @@ footer {
     font-size: 20px;
   }
   .location { display: none; }
-  .legal-bar {
-    position: fixed;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 900;
-    display: flex;
-    min-height: var(--legal-bar-height);
-    align-items: stretch;
-    padding: 0 8px env(safe-area-inset-bottom, 0px);
-    border-top: 1px solid var(--border);
-    background: #ffffff;
-    box-shadow: 0 -4px 14px rgba(15, 23, 42, .08);
-  }
-  .legal-bar a {
-    display: inline-flex;
-    min-height: var(--legal-bar-height);
-    flex: 1 1 0;
-    align-items: center;
-    justify-content: center;
-    padding: 0 6px;
-    color: var(--blue-dark);
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: underline;
-    white-space: nowrap;
-  }
-  .legal-bar a + a { border-left: 1px solid var(--border); }
-  .legal-bar a:focus-visible { outline: 3px solid rgba(249, 115, 22, .32); outline-offset: -3px; }
-  .legal-bar a[aria-current="page"] { color: var(--muted); text-decoration: none; }
   .mobile-menu-toggle {
     grid-area: menu;
     display: inline-flex;
@@ -875,21 +841,16 @@ footer {
   .application-section { padding: 30px 14px; }
   .application-form { padding: 15px; }
   .application-form .custom-select__panel { padding: 6px; }
-  .terms-content { padding-bottom: calc(var(--legal-bar-offset) + 74px); }
-  .jobs-section { padding-bottom: calc(var(--legal-bar-offset) + 72px); }
+  .jobs-section { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .floating-publish-bubble {
     right: calc(12px + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--legal-bar-offset) + var(--fab-edge-gap));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     min-height: 48px;
     gap: 7px;
     padding: 10px 15px 10px 13px;
     font-size: 13px;
   }
   .floating-publish-bubble__icon { width: 20px; height: 20px; }
-  footer { padding-bottom: calc(var(--legal-bar-offset) + 68px); }
+  footer { padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
   .company-inner { padding-top: 44px; padding-bottom: 48px; }
-}
-
-@media print {
-  .legal-bar { display: none; }
 }

@@ -73,7 +73,7 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v8/)
+  assert.match(source, /svrs-public-v9/)
   assert.match(source, /PRIVATE_PATHS/)
   assert.match(source, /\/admin/)
   assert.match(source, /\/ferramenta/)
@@ -215,24 +215,18 @@ test("public pages load the shared drawer and expose the floating publish bubble
   assert.ok(!readFile("index.html").includes("<dialog id=\"site-drawer\""))
 })
 
-test("legal links stay reachable from a compact mobile bar and the drawer", function () {
+test("legal links stay reachable from the drawer and the footer", function () {
   const drawer = readFile("site-drawer.js")
   const css = readFile("public.css")
   for (const page of ["index.html", "vagas.html", "termos.html", "privacidade.html", "sobre.html"]) {
     assert.match(readFile(page), /class="footer-links"/, page)
   }
-  assert.match(drawer, /id="legal-bar" class="legal-bar" aria-label="Links legais e contato"/)
-  assert.ok(drawer.includes("href=\"termos.html\" aria-label=\"Termos de Uso\">Termos<"))
-  assert.ok(drawer.includes("href=\"privacidade.html\" aria-label=\"Política de Privacidade\">Privacidade<"))
-  assert.ok(drawer.includes("href=\"sobre.html\" aria-label=\"Sobre Nós e Contato\">Contato<"))
   assert.ok(drawer.includes("href=\"sobre.html\">Sobre Nós / Contato</a>"))
   assert.ok(drawer.includes("href=\"privacidade.html\">Política de Privacidade</a>"))
   assert.ok(drawer.includes("href=\"termos.html\">Termos de Uso</a>"))
-  assert.match(css, /\.legal-bar \{ display: none; \}/)
-  assert.match(css, /--legal-bar-offset: calc\(var\(--legal-bar-height\) \+ env\(safe-area-inset-bottom, 0px\)\)/)
-  assert.match(css, /bottom: calc\(var\(--legal-bar-offset\) \+ var\(--fab-edge-gap\)\)/)
-  assert.match(css, /\.terms-content \{ padding-bottom: calc\(var\(--legal-bar-offset\) \+ 74px\); \}/)
-  assert.match(drawer, /document\.getElementById\("legal-bar"\)/)
+  assert.doesNotMatch(drawer, /legal-bar/)
+  assert.doesNotMatch(css, /legal-bar/)
+  assert.doesNotMatch(css, /--legal-bar-offset/)
 })
 
 test("public job cards include a WhatsApp share action and permalink handling", function () {

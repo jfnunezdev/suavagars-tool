@@ -1,6 +1,6 @@
 "use strict"
 
-const CACHE_NAME = "svrs-public-v8"
+const CACHE_NAME = "svrs-public-v9"
 const APP_SHELL = [
   "/",
   "/index.html",
