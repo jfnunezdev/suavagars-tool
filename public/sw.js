@@ -1,12 +1,12 @@
 "use strict"
 
-const CACHE_NAME = "svrs-public-v9"
+const CACHE_NAME = "svrs-public-v10"
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/public.css",
+  "/public.css?v=20261205a",
   "/public/logo-triangulo.png",
-  "/manifest.json",
+  "/manifest.json?v=20261205a",
   "/icon-192.png",
   "/icon-512.png"
 ]

@@ -25,6 +25,7 @@ test("public manifest uses the root identity and the navy brand theme", function
   assert.equal(manifest.short_name, "SUA VAGA")
   assert.equal(manifest.description, "Vagas de emprego no Rio Grande do Sul no Sua Vaga RS.")
   assert.equal(manifest.theme_color, "#17325c")
+  assert.equal(manifest.background_color, "#f4f6f8")
   assert.ok(isInsideScope(manifest.start_url, manifest.scope))
   assert.ok(!JSON.stringify(manifest).includes("?pwa="))
 })
@@ -73,7 +74,9 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v9/)
+  assert.match(source, /svrs-public-v10/)
+  assert.match(source, /public\.css\?v=20261205a/)
+  assert.match(source, /manifest\.json\?v=20261205a/)
   assert.match(source, /PRIVATE_PATHS/)
   assert.match(source, /\/admin/)
   assert.match(source, /\/ferramenta/)
@@ -223,7 +226,7 @@ test("the local server mirrors the admin redirect and privacy headers", function
 test("the public HTML points at the navy theme and its own manifest", function () {
   const html = readFile("index.html")
   assert.match(html, /content="#17325c"/)
-  assert.match(html, /href="\/manifest\.json"/)
+  assert.match(html, /href="\/manifest\.json\?v=20261205a"/)
   assert.match(html, /href="\/icon-192\.png"/)
   assert.ok(!html.includes("?pwa="))
 })
@@ -232,6 +235,7 @@ test("public legal pages use the brand theme and accessible link/menu states", f
   for (const page of ["privacidade.html", "termos.html", "sobre.html", "vagas.html"]) {
     const html = readFile(page)
     assert.match(html, /name="theme-color" content="#17325c"/, page)
+    assert.match(html, /public\.css\?v=20261205a/, page)
     assert.match(html, /mobile-menu-toggle__line/, page)
   }
   const privacy = readFile("privacidade.html")
@@ -242,6 +246,8 @@ test("public legal pages use the brand theme and accessible link/menu states", f
   assert.match(css, /\.mobile-menu-toggle__line:nth-child\(2\)/)
   assert.match(css, /\.mobile-menu-toggle:focus-visible/)
   assert.match(css, /\.mobile-menu-toggle:active/)
+  assert.match(css, /html \{[\s\S]*?background-color: #F4F6F8/)
+  assert.match(css, /color-scheme: light/)
   assert.doesNotMatch(css, /#16a34a|#12833d|--green/)
 })
 

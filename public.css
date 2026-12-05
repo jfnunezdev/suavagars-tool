@@ -12,7 +12,11 @@
 
 * { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  background-color: #F4F6F8;
+  color-scheme: light;
+}
 
 body {
   margin: 0;
@@ -69,6 +73,16 @@ body {
 
 .mobile-menu-toggle,
 .mobile-search-link { display: none; }
+
+.mobile-menu-toggle__icon { display: inline-grid; gap: 4px; }
+.mobile-menu-toggle__line {
+  display: block;
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--blue);
+}
+.mobile-menu-toggle__line:nth-child(2) { background: var(--orange); }
 
 .site-drawer {
   position: fixed;
@@ -743,9 +757,6 @@ footer {
   .mobile-menu-toggle:hover { background: #F8FAFC; }
   .mobile-menu-toggle:active { background: #E2E8F0; }
   .mobile-menu-toggle:focus-visible { outline: 3px solid var(--orange-dark); outline-offset: 2px; }
-  .mobile-menu-toggle__icon { display: grid; gap: 4px; }
-  .mobile-menu-toggle__line { display: block; width: 22px; height: 3px; border-radius: 2px; background: var(--blue); }
-  .mobile-menu-toggle__line:nth-child(2) { background: var(--orange); }
 }
 
 @media (max-width: 520px) {
@@ -837,9 +848,6 @@ footer {
   .mobile-menu-toggle:hover { background: #F8FAFC; }
   .mobile-menu-toggle:active { background: #E2E8F0; }
   .mobile-menu-toggle:focus-visible { outline: 3px solid var(--orange-dark); outline-offset: 2px; }
-  .mobile-menu-toggle__icon { display: grid; gap: 4px; }
-  .mobile-menu-toggle__line { display: block; width: 22px; height: 3px; border-radius: 2px; background: var(--blue); }
-  .mobile-menu-toggle__line:nth-child(2) { background: var(--orange); }
   .hero,
   .company-section { scroll-margin-top: calc(var(--header-height) + 14px); }
   .search-box input { scroll-margin-top: calc(var(--header-height) + 14px); }
