@@ -1,0 +1,121 @@
+"use strict"
+
+const test = require("node:test")
+const assert = require("node:assert/strict")
+const { extractFromText, buildDraft } = require("../lib/vacancy-draft")
+
+const source = "https://portal.example/vaga/1"
+const baseDraft = {
+  role: "Vendedor",
+  company: "Loja X",
+  city: "Porto Alegre",
+  salary: "2500",
+  contractType: "clt",
+  link: "https://example.com/vaga/1"
+}
+
+test("extractFromText parses labeled pasted text", () => {
+  const text = [
+    "Cargo: Atendente de Loja",
+    "Empresa: Loja Teste",
+    "Cidade: Caxias do Sul - RS",
+    "Salário: R$ 2.500,00",
+    "Tipo de contratação: CLT",
+    "Horário: Segunda a sexta, das 8h às 18h",
+    "Modelo: Presencial",
+    "Atividades:",
+    "- Atender clientes",
+    "- Organizar estoque",
+    "Benefícios:",
+    "- Vale refeição",
+    "- Plano de saúde",
+    "Requisitos:",
+    "- Ensino médio completo",
+    "Link: https://example.com/vagas/123"
+  ].join("\n")
+
+  const result = extractFromText(text, source)
+  assert.equal(result.role, "Atendente de Loja")
+  assert.equal(result.company, "Loja Teste")
+  assert.equal(result.city, "Caxias do Sul - RS")
+  assert.equal(result.salary, "R$ 2.500,00")
+  assert.equal(result.contractType, "CLT (Efetivo)")
+  assert.equal(result.schedule, "Segunda a sexta, das 8h às 18h")
+  assert.equal(result.model, "Presencial")
+  assert.ok(result.activities.includes("Atender clientes"))
+  assert.ok(result.benefits.includes("Vale refeição"))
+  assert.ok(result.requirements.includes("Ensino médio completo"))
+  assert.ok(!result.activities.includes("Benefícios"))
+  assert.ok(!result.benefits.includes("Ensino médio"))
+  assert.equal(result.link, "https://example.com/vagas/123")
+  assert.equal(result.source, source)
+})
+
+test("extractFromText uses the first usable line as role title", () => {
+  const result = extractFromText("Vaga de Vendedor\nhttps://example.com/vaga/2", "")
+  assert.equal(result.role, "Vendedor")
+  assert.equal(result.link, "https://example.com/vaga/2")
+})
+
+test("buildDraft normalizes fields and fills missing metadata", () => {
+  const result = buildDraft(baseDraft)
+  assert.equal(result.draft.role, "Vendedor")
+  assert.equal(result.draft.salary, "R$ 2.500,00")
+  assert.equal(result.draft.city, "Porto Alegre - RS")
+  assert.equal(result.draft.contractType, "CLT (Efetivo)")
+  assert.equal(result.draft.expiresInDays, 15)
+  assert.deepEqual(result.missing, [])
+  assert.deepEqual(result.warnings, [])
+})
+
+test("buildDraft accepts pasted text and the default source", () => {
+  const result = buildDraft([
+    "Cargo: Repositor",
+    "Empresa: Mercado Central",
+    "Cidade: Goiânia",
+    "Salário: 1800",
+    "Tipo de contratação: CLT",
+    "Link: https://example.com/vaga/3"
+  ].join("\n"), { source })
+
+  assert.equal(result.draft.role, "Repositor")
+  assert.equal(result.draft.salary, "R$ 1.800,00")
+  assert.equal(result.draft.source, source)
+  assert.deepEqual(result.missing, [])
+})
+
+test("buildDraft preserves 30 days and resets invalid expiration", () => {
+  const valid = buildDraft({ ...baseDraft, expiresInDays: 30 })
+  assert.equal(valid.draft.expiresInDays, 30)
+  assert.deepEqual(valid.warnings, [])
+
+  const invalid = buildDraft({ ...baseDraft, expiresInDays: 7 })
+  assert.equal(invalid.draft.expiresInDays, 15)
+  assert.ok(invalid.warnings.some((warning) => warning.includes("vigência")))
+})
+
+test("buildDraft warns about ambiguous salary formats", () => {
+  const thousands = buildDraft({ ...baseDraft, salary: "R$ 2 mil" })
+  assert.equal(thousands.draft.salary, "R$ 2,00")
+  assert.ok(thousands.warnings.some((warning) => warning.includes("mil")))
+
+  const hourly = buildDraft({ ...baseDraft, salary: "R$ 15/h" })
+  assert.equal(hourly.draft.salary, "R$ 15,00")
+  assert.ok(hourly.warnings.some((warning) => warning.includes("unidade")))
+})
+
+test("buildDraft reports missing fields and invalid links", () => {
+  const result = buildDraft({ role: "Atendente", link: "abc" })
+  assert.equal(result.draft.link, "")
+  assert.ok(result.missing.includes("company"))
+  assert.ok(result.missing.includes("city"))
+  assert.ok(result.missing.includes("salary"))
+  assert.ok(result.missing.includes("contractType"))
+  assert.ok(result.missing.includes("link"))
+  assert.ok(result.warnings.some((warning) => warning.includes("link")))
+})
+
+test("buildDraft truncates long fields safely", () => {
+  const result = buildDraft({ ...baseDraft, company: "Loja Teste ".repeat(50) })
+  assert.ok(result.draft.company.length <= 160)
+})

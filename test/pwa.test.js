@@ -229,6 +229,14 @@ test("legal links stay reachable from the drawer and the footer", function () {
   assert.doesNotMatch(css, /--legal-bar-offset/)
 })
 
+test("drawer jobs link reaches the home vacancy section from any public page", function () {
+  const drawer = readFile("site-drawer.js")
+  assert.match(drawer, /<a href="\/#vagas" data-drawer-view="jobs">Vagas abertas<\/a>/)
+  assert.match(drawer, /function isHomePage \(\)/)
+  assert.match(drawer, /function scrollToJobsSection \(\)/)
+  assert.match(drawer, /pendingJobsNavigation = true/)
+})
+
 test("public job cards include a WhatsApp share action and permalink handling", function () {
   for (const page of ["index.html", "vagas.html"]) {
     const html = readFile(page)

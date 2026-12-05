@@ -18,6 +18,15 @@
   const instagramStatus = document.getElementById("instagram-status")
   const whatsappStatus = document.getElementById("whatsapp-status")
   const fetchStatus = document.getElementById("fetch-status")
+  const draftModeLink = document.getElementById("draft-mode-link")
+  const draftModeText = document.getElementById("draft-mode-text")
+  const draftLinkPanel = document.getElementById("draft-link-panel")
+  const draftTextPanel = document.getElementById("draft-text-panel")
+  const vacancyTextInput = document.getElementById("vacancy-text")
+  const draftFeedback = document.getElementById("draft-feedback")
+  const draftFilled = document.getElementById("draft-filled")
+  const draftMissing = document.getElementById("draft-missing")
+  const draftWarnings = document.getElementById("draft-warnings")
   const postStatus = document.getElementById("post-status")
   const gestorStatus = document.getElementById("gestor-status")
   const duplicateDialog = document.getElementById("duplicate-warning")
@@ -36,6 +45,7 @@
   let generatedImageBlob = null
   let manualFields = {}
   let lastAutoValues = {}
+  let draftMode = "link"
 
   const editableFields = {
     company: companyInput,
@@ -68,14 +78,53 @@
     })
   })
 
-  function normalizeDuplicateValue (value) {
-    return String(value == null ? "" : value)
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .replace(/[.-]/g, "")
-      .trim()
-      .replace(/\s+/g, " ")
+  function setDraftMode (mode) {
+    draftMode = mode === "text" ? "text" : "link"
+    const showLink = draftMode === "link"
+    draftModeLink.setAttribute("aria-selected", showLink ? "true" : "false")
+    draftModeText.setAttribute("aria-selected", showLink ? "false" : "true")
+    draftLinkPanel.hidden = !showLink
+    draftTextPanel.hidden = showLink
+    fetchStatus.textContent = ""
+  }
+
+  draftModeLink.addEventListener("click", function () {
+    setDraftMode("link")
+    linkInput.focus()
+  })
+  draftModeText.addEventListener("click", function () {
+    setDraftMode("text")
+    vacancyTextInput.focus()
+  })
+
+  function renderDraftFeedback (data, filled) {
+    const fieldLabels = {
+      Cargo: "role",
+      Empresa: "company",
+      Cidade: "city",
+      Salário: "salary",
+      "Tipo de contratação": "contractType",
+      "Link da vaga": "link"
+    }
+    const missing = (Array.isArray(data.missing) ? data.missing : []).filter(
+      function (label) {
+        const field = fieldLabels[label]
+        if (!field) {
+          return true
+        }
+        if (field === "link") {
+          return !linkInput.value.trim()
+        }
+        const input = editableFields[field]
+        const value = input ? input.value.trim() : ""
+        return !value || value === defaultFieldValues[field]
+      }
+    )
+    const warnings = Array.isArray(data.warnings) ? data.warnings : []
+    draftFilled.textContent = filled.length ? filled.join(", ") : "Nenhum campo novo."
+    draftMissing.textContent = missing.length ? missing.join(", ") : "Nenhum."
+    draftWarnings.textContent = warnings.length ? warnings.join(" ") : "Nenhuma."
+    draftFeedback.hidden = false
   }
 
   function duplicateDateLabel (value) {
@@ -95,19 +144,26 @@
     }
   }
 
-  function confirmDuplicateVacancy (duplicate) {
+  function confirmDuplicateVacancy (duplicate, reason) {
+    const intro = reason === "link"
+      ? "Já existe uma vaga ativa com este mesmo link:"
+      : "Existe uma vaga ativa com empresa, cargo e cidade parecidos:"
     const message =
-      "Você já publicou essa vaga antes:\n" +
+      intro +
+      "\n" +
       "Empresa: " +
       (duplicate.company || "A consultar") +
       "\n" +
       "Cargo: " +
       (duplicate.role || "A consultar") +
       "\n" +
+      "Cidade: " +
+      (duplicate.city || "A consultar") +
+      "\n" +
       "Publicada em: " +
       duplicateDateLabel(duplicate.createdAt) +
       "\n" +
-      "¿Deseja adicionar mesmo assim?"
+      "Confirmar publicação mesmo assim? O servidor só aceitará esta duplicidade com override explícito do administrador."
     duplicateMessage.textContent = message
     if (typeof duplicateDialog.showModal !== "function") {
       return Promise.resolve(window.confirm("⚠️ ATENÇÃO! VAGA DUPLICADA\n" + message))
@@ -1177,11 +1233,15 @@
   }
 
   function applyApiDetails (data, filled) {
-    parseTitle(data.title, filled)
-    let apiCity = data.city
+    const source = data && data.draft ? data.draft : data
+    const title = source.role || data.title
+    parseTitle(title, filled)
+    let apiCity = source.city
     if (isStateOnlyLocation(apiCity)) {
       apiCity =
-        findCityInText([data.title, data.activities, data.requirements].join(" ")) || apiCity
+        findCityInText(
+          [title, source.activities, source.requirements, source.schedule].join(" ")
+        ) || apiCity
     }
     ;[
       "company",
@@ -1194,9 +1254,9 @@
       "benefits",
       "requirements"
     ].forEach(function (field) {
-      setTrackedValue(field, field === "city" ? apiCity : data[field], filled)
+      setTrackedValue(field, field === "city" ? apiCity : source[field], filled)
     })
-    if (typeof data.descriptionText === "string") {
+    if (!data.draft && typeof data.descriptionText === "string") {
       applyTextDetails(data.descriptionText, filled, true)
     }
   }
@@ -1206,12 +1266,18 @@
       return
     }
     linkInput.value = ""
+    vacancyTextInput.value = ""
     Object.keys(editableFields).forEach(function (field) {
       editableFields[field].value = ""
     })
     if (expiresInDaysInput) { expiresInDaysInput.value = "15" }
     manualFields = {}
     lastAutoValues = {}
+    setDraftMode("link")
+    draftFeedback.hidden = true
+    draftFilled.textContent = ""
+    draftMissing.textContent = ""
+    draftWarnings.textContent = ""
     instagramCaptionOutput.value = ""
     whatsappPostOutput.value = ""
     fetchStatus.textContent = ""
@@ -1235,99 +1301,93 @@
   })
 
   document.getElementById("fetch-button").addEventListener("click", async function () {
-    const link = getValidLink()
-    if (!link) {
-      if (!manualFields.role && roleInput.value.trim() === lastAutoValues.role) {
-        roleInput.value = ""
-        delete lastAutoValues.role
+    let requestBody
+    if (draftMode === "text") {
+      const text = vacancyTextInput.value.trim()
+      if (!text) {
+        fetchStatus.textContent = "Cole o texto da vaga antes de extrair o borrador."
+        vacancyTextInput.focus()
+        return
       }
-      const enteredLink = linkInput.value.trim()
-      fetchStatus.textContent = !enteredLink
-        ? "Cole o link público da vaga antes de buscar os dados."
-        : isSensitiveLink(enteredLink)
-          ? "Por segurança, só é possível consultar links públicos sem credenciais, tokens ou endereços locais."
-          : "Cole um link público válido começando com http:// ou https://."
-      return
+      requestBody = { text }
+    } else {
+      const link = getValidLink()
+      if (!link) {
+        if (!manualFields.role && roleInput.value.trim() === lastAutoValues.role) {
+          roleInput.value = ""
+          delete lastAutoValues.role
+        }
+        const enteredLink = linkInput.value.trim()
+        fetchStatus.textContent = !enteredLink
+          ? "Cole o link público da vaga antes de extrair o borrador."
+          : isSensitiveLink(enteredLink)
+            ? "Por segurança, só é possível consultar links públicos sem credenciais, tokens ou endereços locais."
+            : "Cole um link público válido começando com http:// ou https://."
+        return
+      }
+      requestBody = { link }
     }
 
     const button = document.getElementById("fetch-button")
     const spinner = document.getElementById("fetch-spinner")
     const filled = []
-    const errors = []
-    let resolvedLink = link
     clearAutoValues()
+    draftFeedback.hidden = true
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     spinner.hidden = false
-    fetchStatus.textContent = "Buscando dados do link. Isso pode levar alguns segundos..."
+    fetchStatus.textContent = draftMode === "text"
+      ? "Extraindo dados do texto colado..."
+      : "Lendo o link e preparando o borrador. Isso pode levar alguns segundos..."
     try {
-      const response = await fetch("/api/vaga?url=" + encodeURIComponent(link), {
-        method: "GET",
+      const response = await fetch("/api/vaga", {
+        method: "POST",
         credentials: "same-origin",
-        headers: { Accept: "application/json" }
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(requestBody)
       })
       const data = await response.json()
       if (!response.ok) {
         throw new Error(
-          data && data.error ? data.error : "O servidor não conseguiu ler este portal."
+          data && data.error ? data.error : "O servidor não conseguiu preparar o borrador."
         )
       }
-      if (typeof data.finalUrl === "string" && /^https?:\/\//i.test(data.finalUrl)) {
-        resolvedLink = data.finalUrl
-      }
       applyApiDetails(data, filled)
+      const draftLink = data && data.draft && data.draft.link
+      if (draftMode === "text") {
+        linkInput.value =
+          draftLink &&
+          /^https?:\/\//i.test(draftLink) &&
+          !isSensitiveLink(draftLink)
+            ? draftLink
+            : ""
+      }
+      fillFromLink(linkInput.value.trim() || draftLink, filled, true)
+      if (!manualFields.role && !isPlausibleJobTitle(roleInput.value)) {
+        roleInput.value = ""
+        delete lastAutoValues.role
+      }
+      renderDraftFeedback(data, filled)
+      const statusLabels = {
+        ok: "Link lido e borrador preparado. Confira os campos antes de gerar o post.",
+        blocked:
+          "O portal bloqueou a leitura. O texto colado foi usado como respaldo quando disponível.",
+        timeout:
+          "O portal demorou demais para responder. O texto colado foi usado como respaldo quando disponível.",
+        partial: "Borrador parcial. Confira os dados faltantes antes de gerar o post.",
+        "text-only": "Borrador preparado a partir do texto colado."
+      }
+      fetchStatus.textContent =
+        statusLabels[data.sourceStatus] ||
+        "Borrador preparado. Confira os campos antes de gerar o post."
     } catch (error) {
-      errors.push(error.message || "Não foi possível consultar o servidor de vagas.")
+      fetchStatus.textContent =
+        error.message || "Não foi possível consultar o servidor de vagas."
     } finally {
       button.disabled = false
       button.setAttribute("aria-busy", "false")
       spinner.hidden = true
     }
-
-    fillFromLink(resolvedLink, filled, true)
-    if (!manualFields.role && !isPlausibleJobTitle(roleInput.value)) {
-      roleInput.value = ""
-      delete lastAutoValues.role
-    }
-    const roleAvailable = isPlausibleJobTitle(roleInput.value)
-    const review = []
-    const labels = {
-      company: "Empresa",
-      role: "Cargo",
-      salary: "Salário",
-      city: "Cidade",
-      model: "Modelo",
-      contractType: "Tipo",
-      schedule: "Horário",
-      activities: "Atividades",
-      benefits: "Benefícios",
-      requirements: "Requisitos"
-    }
-    Object.keys(editableFields).forEach(function (field) {
-      const value = editableFields[field].value.trim()
-      if (!value || value === defaultFieldValues[field]) {
-        review.push(labels[field])
-      }
-    })
-    let status
-    if (!roleAvailable) {
-      status =
-        "Não foi possível extrair automaticamente os dados do link. Complete ou ajuste os campos manualmente antes de gerar o post e a imagem."
-    } else if (errors.length) {
-      status =
-        "O portal bloqueou a leitura ou o servidor não conseguiu acessá-lo. Cargo identificado pela URL; complete ou ajuste os demais campos manualmente antes de gerar o post e a imagem."
-    } else {
-      status = filled.length
-        ? "Dados preenchidos: " + filled.join(", ") + ". "
-        : "Confira os dados encontrados. "
-      status += review.length
-        ? "Confira ou complete: " + review.join(", ") + "."
-        : "Confira os dados antes de gerar o post e a imagem."
-    }
-    if (errors.length) {
-      status += " Detalhe: " + errors.join("; ") + "."
-    }
-    fetchStatus.textContent = status
   })
   function summarizeItems (text, limit, maxLength) {
     const source = (text || "").trim()
@@ -1441,6 +1501,58 @@
     postStatus.textContent = "Legendas para Instagram e WhatsApp geradas."
   })
 
+  async function checkVacancyDuplicates (vacancy) {
+    const params = new URLSearchParams({
+      check: "duplicate",
+      link: vacancy.link,
+      company: vacancy.company,
+      role: vacancy.role,
+      city: vacancy.city
+    })
+    const response = await fetch("/api/vagas?" + params.toString(), {
+      method: "GET",
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    })
+    const result = await response.json()
+    if (!response.ok) {
+      throw new Error(
+        result && result.error
+          ? result.error
+          : "Não foi possível verificar duplicidades no servidor."
+      )
+    }
+    const duplicates = result && result.duplicates ? result.duplicates : {}
+    return {
+      linkMatch: duplicates.linkMatch || null,
+      softMatches: Array.isArray(duplicates.softMatches) ? duplicates.softMatches : []
+    }
+  }
+
+  function duplicateNeedingConfirmation (duplicates) {
+    if (duplicates.linkMatch) {
+      return { vacancy: duplicates.linkMatch, reason: "link" }
+    }
+    if (duplicates.softMatches.length) {
+      return { vacancy: duplicates.softMatches[0], reason: "soft" }
+    }
+    return null
+  }
+
+  async function postVacancy (vacancy, overrideDuplicate) {
+    const payload = { ...vacancy }
+    if (overrideDuplicate) { payload.overrideDuplicate = true }
+    const response = await fetch("/api/vagas", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload)
+    })
+    const result = await response.json()
+    return { response, result }
+  }
+
   document.getElementById("add-vaga-gestor").addEventListener("click", async function () {
     const link = getValidLink()
     if (!roleInput.value.trim()) {
@@ -1459,7 +1571,7 @@
     spinner.hidden = false
     document.getElementById("generate-post").click()
     copyOutput(whatsappPostOutput, whatsappStatus)
-    gestorStatus.textContent = "Verificando se a vaga já está publicada..."
+    gestorStatus.textContent = "Verificando duplicidades no servidor..."
     try {
       const vacancy = {
         role: roleInput.value.trim(),
@@ -1470,56 +1582,58 @@
         expiresInDays: Number(expiresInDaysInput && expiresInDaysInput.value ? expiresInDaysInput.value : 15),
         link
       }
-      const listResponse = await fetch("/api/vagas", {
-        method: "GET",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers: { Accept: "application/json" }
-      })
-      const listResult = await listResponse.json()
-      if (!listResponse.ok) {
-        throw new Error(
-          listResult && listResult.error
-            ? listResult.error
-            : "Não foi possível verificar as vagas já publicadas."
+      let overrideDuplicate = false
+      const duplicates = await checkVacancyDuplicates(vacancy)
+      const pendingConfirmation = duplicateNeedingConfirmation(duplicates)
+      if (pendingConfirmation) {
+        const confirmed = await confirmDuplicateVacancy(
+          pendingConfirmation.vacancy,
+          pendingConfirmation.reason
         )
-      }
-      if (!listResult || !Array.isArray(listResult.vagas)) {
-        throw new Error("A lista de vagas retornou um formato inválido.")
-      }
-
-      const normalizedCompany = normalizeDuplicateValue(vacancy.company)
-      const normalizedRole = normalizeDuplicateValue(vacancy.role)
-      const duplicate = listResult.vagas.find(function (existing) {
-        return (
-          existing &&
-          normalizeDuplicateValue(existing.company) === normalizedCompany &&
-          normalizeDuplicateValue(existing.role) === normalizedRole
-        )
-      })
-      if (duplicate) {
-        const confirmed = await confirmDuplicateVacancy(duplicate)
         if (!confirmed) {
           gestorStatus.textContent = "Adição cancelada. A vaga não foi adicionada."
-          button.disabled = false
-          button.setAttribute("aria-busy", "false")
-          spinner.hidden = true
           return
         }
+        overrideDuplicate = true
       }
 
-      gestorStatus.textContent = "Publicando vaga no site..."
-      const response = await fetch("/api/vagas", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(vacancy)
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        throw new Error(result && result.error ? result.error : "Não foi possível salvar a vaga.")
+      gestorStatus.textContent = overrideDuplicate
+        ? "Publicando vaga com override confirmado..."
+        : "Publicando vaga no site..."
+      let post = await postVacancy(vacancy, overrideDuplicate)
+      if (
+        post.response.status === 409 &&
+        post.result &&
+        post.result.code === "DUPLICATE_LINK" &&
+        !overrideDuplicate
+      ) {
+        const duplicate = post.result.duplicates && post.result.duplicates.linkMatch
+        if (duplicate) {
+          const confirmed = await confirmDuplicateVacancy(duplicate, "link")
+          if (!confirmed) {
+            gestorStatus.textContent = "Adição cancelada. A vaga não foi adicionada."
+            return
+          }
+          overrideDuplicate = true
+          gestorStatus.textContent = "Publicando vaga com override confirmado..."
+          post = await postVacancy(vacancy, true)
+        }
       }
-      gestorStatus.textContent = "✅ Vaga publicada no site e registrada no gestor!"
+      if (!post.response.ok) {
+        throw new Error(
+          post.result && post.result.error
+            ? post.result.error
+            : "Não foi possível salvar a vaga."
+        )
+      }
+      const softMatches = post.result &&
+        post.result.duplicates &&
+        Array.isArray(post.result.duplicates.softMatches)
+        ? post.result.duplicates.softMatches
+        : []
+      gestorStatus.textContent = softMatches.length
+        ? "✅ Vaga publicada no site e registrada no gestor! Aviso: há vaga(s) com dados parecidos."
+        : "✅ Vaga publicada no site e registrada no gestor!"
     } catch (error) {
       gestorStatus.textContent = error.message || "Não foi possível publicar a vaga."
     } finally {

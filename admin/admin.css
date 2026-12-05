@@ -52,6 +52,47 @@
   font-size: 13px;
 }
 
+.draft-mode-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.draft-mode-switch .draft-mode {
+  flex: 1;
+  width: auto;
+  border: 1px solid #b9d5ec;
+  background: #eef8ff;
+  color: #0b1c3d;
+}
+.draft-mode-switch .draft-mode[aria-selected="true"] {
+  border-color: #0b1c3d;
+  background: #0b1c3d;
+  color: #fff;
+}
+#vacancy-text {
+  min-height: 180px;
+  resize: vertical;
+}
+.draft-feedback {
+  margin: 16px 0;
+  padding: 14px;
+  border: 1px solid #cfe4f5;
+  border-radius: 12px;
+  background: #f3faff;
+}
+.draft-feedback h3 {
+  margin: 0 0 8px;
+  color: var(--blue);
+  font-size: 1rem;
+}
+.draft-feedback p {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+.draft-feedback strong {
+  color: #0b1c3d;
+}
+
 .app-nav button[aria-current="page"] {
   border-color: #0b1c3d;
   background: #0b1c3d;
@@ -127,6 +168,15 @@
 }
 .manager-details dd {
   margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.duplicate-warning-inline {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e4b94f;
+  border-radius: 9px;
+  background: #fff8e5;
+  color: #674b00;
   overflow-wrap: anywhere;
 }
 .manager-card-actions {

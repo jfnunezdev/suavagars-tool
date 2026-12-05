@@ -115,20 +115,60 @@
 
         <section class="card" aria-labelledby="text-heading">
           <h2 id="text-heading">Gerador de texto</h2>
-          <div class="field">
-            <label for="linkVaga">🔗 Cole o link da vaga para buscar os dados</label>
-            <input
-              id="linkVaga"
-              type="url"
-              inputmode="url"
-              placeholder="Cole o link da vaga e clique em “Buscar dados do link”"
-              autocomplete="url"
-            />
+          <div class="draft-mode-switch" role="tablist" aria-label="Origem do borrador">
+            <button
+              id="draft-mode-link"
+              class="secondary draft-mode"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="draft-link-panel"
+            >
+              LINK
+            </button>
+            <button
+              id="draft-mode-text"
+              class="secondary draft-mode"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="draft-text-panel"
+            >
+              TEXTO COLADO
+            </button>
+          </div>
+          <div id="draft-link-panel" role="tabpanel" aria-labelledby="draft-mode-link">
+            <div class="field">
+              <label for="linkVaga">🔗 Cole o link da vaga para buscar os dados</label>
+              <input
+                id="linkVaga"
+                type="url"
+                inputmode="url"
+                placeholder="Cole o link da vaga e clique em “Extrair borrador”"
+                autocomplete="url"
+              />
+            </div>
+          </div>
+          <div id="draft-text-panel" role="tabpanel" aria-labelledby="draft-mode-text" hidden>
+            <div class="field">
+              <label for="vacancy-text">Texto colado da vaga</label>
+              <textarea
+                id="vacancy-text"
+                maxlength="48000"
+                placeholder="Cole aqui o texto completo da vaga. Funciona quando o portal bloqueia a leitura automática."
+              ></textarea>
+            </div>
           </div>
           <button id="fetch-button" class="secondary" type="button" aria-busy="false">
-            <span class="spinner" id="fetch-spinner" hidden></span>Buscar dados do link
+            <span class="spinner" id="fetch-spinner" hidden></span>Extrair borrador
           </button>
           <p id="fetch-status" class="status" role="status" aria-live="polite"></p>
+          <section id="draft-feedback" class="draft-feedback" aria-live="polite" hidden>
+            <h3>Resumo da extração</h3>
+            <p><strong>Dados preenchidos:</strong> <span id="draft-filled"></span></p>
+            <p><strong>Faltam:</strong> <span id="draft-missing"></span></p>
+            <p><strong>Advertências:</strong> <span id="draft-warnings"></span></p>
+          </section>
 
           <div class="field">
             <label for="company">Empresa</label>

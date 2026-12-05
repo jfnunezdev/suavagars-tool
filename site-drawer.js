@@ -92,7 +92,7 @@
       </div>
       <nav id="site-navigation" class="site-sidebar" aria-label="Navegação do site">
         <button type="button" data-drawer-view="application">Para empresas</button>
-        <button type="button" data-drawer-view="jobs">Vagas abertas</button>
+        <a href="/#vagas" data-drawer-view="jobs">Vagas abertas</a>
         <button type="button" data-drawer-view="search">Buscar</button>
         <a href="https://wa.me/5554996077805?text=Ol%C3%A1%2C%20sou%20empresa%20e%20quero%20publicar%20uma%20vaga%20no%20Sua%20Vaga%20RS" target="_blank" rel="noopener noreferrer">Falar com atendente</a>
         <a href="sobre.html">Sobre Nós / Contato</a>
@@ -180,6 +180,7 @@
   const menuToggle = document.getElementById("mobile-menu-toggle")
   const searchTrigger = siteNavigation.querySelector("[data-drawer-view=search]")
   let drawerScrollY = 0
+  let pendingJobsNavigation = false
   let activeCustomSelect = null
   let customSelectIgnoreOutsideUntil = 0
   let customSelectPointerToggleAt = 0
@@ -420,6 +421,20 @@
     if (siteDrawer.open) { siteDrawer.close() }
   }
 
+  function isHomePage () {
+    const path = window.location.pathname.replace(/\/+$/, "") || "/"
+    return path === "/" || path === "/index.html"
+  }
+
+  function scrollToJobsSection () {
+    const jobsSection = document.getElementById("vagas")
+    if (!jobsSection) { return }
+    if (window.location.hash !== "#vagas") {
+      history.pushState(null, "", "#vagas")
+    }
+    jobsSection.scrollIntoView()
+  }
+
   function openDrawer (view) {
     drawerScrollY = window.scrollY
     resetDrawer()
@@ -582,6 +597,10 @@
     if (!trigger) { return }
     const view = trigger.getAttribute("data-drawer-view")
     if (view === "jobs") {
+      if (isHomePage() && document.getElementById("vagas")) {
+        event.preventDefault()
+        pendingJobsNavigation = true
+      }
       closeDrawer()
       return
     }
@@ -604,6 +623,11 @@
       menuToggle.setAttribute("aria-expanded", "false")
       menuToggle.setAttribute("aria-label", "Abrir menu de navegação")
       menuToggle.focus({ preventScroll: true })
+    }
+    if (pendingJobsNavigation) {
+      pendingJobsNavigation = false
+      scrollToJobsSection()
+      return
     }
     if (window.scrollY !== drawerScrollY) { window.scrollTo(0, drawerScrollY) }
   })

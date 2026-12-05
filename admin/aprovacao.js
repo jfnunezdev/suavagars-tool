@@ -380,16 +380,35 @@
       })
       card.appendChild(details)
 
+      const duplicateMatches = application.duplicateWarning &&
+        Array.isArray(application.duplicateWarning.softMatches)
+        ? application.duplicateWarning.softMatches
+        : []
+      if (duplicateMatches.length) {
+        const warning = document.createElement("p")
+        warning.className = "duplicate-warning-inline"
+        warning.textContent =
+          "Aviso: já existe vaga publicada com empresa, cargo e cidade parecidos (" +
+          duplicateMatches
+            .slice(0, 2)
+            .map(function (item) {
+              return (item.company || "A consultar") + " • " + (item.role || "A consultar")
+            })
+            .join("; ") +
+          ")."
+        card.appendChild(warning)
+      }
+
       const actions = document.createElement("div")
       actions.className = "manager-card-actions"
       addActionButton(actions, "AUTORIZAR / PUBLICAR VAGA", "", function (event) {
-        processApplication(application.id, "approve", event.currentTarget)
+        processApplication(application, "approve", event.currentTarget)
       })
       addActionButton(actions, "RECUSAR SOLICITAÇÃO", "reject-button", function (event) {
         if (
           window.confirm("Recusar e remover a solicitação de " + (application.role || "vaga") + "?")
         ) {
-          processApplication(application.id, "reject", event.currentTarget)
+          processApplication(application, "reject", event.currentTarget)
         }
       })
       card.appendChild(actions)
@@ -551,7 +570,22 @@
     }
   }
 
-  async function processApplication (id, action, button) {
+  function confirmDuplicatePublication (duplicate) {
+    const role = duplicate && duplicate.role ? duplicate.role : "A consultar"
+    const company = duplicate && duplicate.company ? duplicate.company : "A consultar"
+    const city = duplicate && duplicate.city ? duplicate.city : "A consultar"
+    return window.confirm(
+      "⚠️ ATENÇÃO! VAGA DUPLICADA\n" +
+      "Já existe uma vaga ativa com este link:\n" +
+      "Empresa: " + company + "\n" +
+      "Cargo: " + role + "\n" +
+      "Cidade: " + city + "\n" +
+      "Confirmar publicação com override explícito do administrador?"
+    )
+  }
+
+  async function processApplication (application, action, button) {
+    const id = application.id
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     const spinner = button.querySelector(".spinner")
@@ -560,25 +594,47 @@
     }
     pendingStatus.textContent =
       action === "approve" ? "Publicando vaga..." : "Recusando solicitação..."
+    let overrideDuplicate = false
     try {
-      const response = await fetch("/api/candidaturas", {
-        method: action === "approve" ? "PATCH" : "DELETE",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ id })
-      })
-      const result = await response.json()
+      let response
+      let result
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const payload = { id }
+        if (overrideDuplicate) { payload.overrideDuplicate = true }
+        response = await fetch("/api/candidaturas", {
+          method: action === "approve" ? "PATCH" : "DELETE",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(payload)
+        })
+        result = await response.json()
+        if (
+          action === "approve" &&
+          response.status === 409 &&
+          result &&
+          result.code === "DUPLICATE_LINK" &&
+          !overrideDuplicate
+        ) {
+          const duplicate = result.duplicates && result.duplicates.linkMatch
+          if (duplicate && confirmDuplicatePublication(duplicate)) {
+            overrideDuplicate = true
+            pendingStatus.textContent = "Override confirmado. Publicando vaga..."
+            continue
+          }
+          pendingStatus.textContent = "Publicação cancelada. A vaga duplicada não foi publicada."
+          return
+        }
+        break
+      }
       if (!response.ok) {
         throw new Error(apiErrorMessage(result, "Não foi possível processar a solicitação."))
       }
       await loadManagerData()
     } catch (error) {
       pendingStatus.textContent = apiErrorMessage(error, "Não foi possível processar a solicitação.")
+    } finally {
       button.disabled = false
       button.setAttribute("aria-busy", "false")
-      const spinner = button.querySelector(".spinner")
-      if (spinner) {
-        spinner.hidden = true
-      }
+      if (spinner) { spinner.hidden = true }
     }
   }
 

@@ -6,6 +6,10 @@ const { randomUUID } = require("node:crypto")
 const { isAdminRequest, sendUnauthorized } = require("../lib/admin-auth")
 const { isSameOriginRequest } = require("../lib/csrf")
 const { formatSalary } = require("../lib/format")
+const {
+  evaluateVacancyDuplicate,
+  duplicateSummary
+} = require("../lib/vacancy-dedupe")
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_VACANCIES = 100
@@ -16,9 +20,10 @@ const ALLOWED_EXPIRES_IN_DAYS = [15, 30]
 const DAY_MS = 24 * 60 * 60 * 1000
 
 class ApiError extends Error {
-  constructor (statusCode, message) {
+  constructor (statusCode, message, details) {
     super(message)
     this.statusCode = statusCode
+    this.details = details || null
   }
 }
 
@@ -154,6 +159,46 @@ function validateVacancy (body) {
     createdAt: createdAtDate.toISOString(),
     expiresInDays,
     expiresAt: expiresAtDate.toISOString()
+  }
+}
+
+function isDuplicateOverride (value) {
+  return Boolean(value && (value.overrideDuplicate === true || value.override === true))
+}
+
+function activeVacancies (vacancies, now = new Date()) {
+  return (Array.isArray(vacancies) ? vacancies : []).filter((vacancy) => !isExpiredVacancy(vacancy, now))
+}
+
+function duplicateErrorPayload (message, duplicates) {
+  return {
+    error: message,
+    code: "DUPLICATE_LINK",
+    duplicates: duplicateSummary(duplicates)
+  }
+}
+
+function sendApiError (response, error, fallback) {
+  const payload = { error: error && error.message ? error.message : fallback }
+  if (error && error.details && typeof error.details === "object") {
+    Object.assign(payload, error.details)
+  }
+  sendJson(response, error && error.statusCode ? error.statusCode : 500, payload)
+}
+
+function duplicateCheckCandidate (request) {
+  let url
+  try {
+    url = new URL(request.url || "/", "http://localhost")
+  } catch {
+    return null
+  }
+  if (url.searchParams.get("check") !== "duplicate") { return null }
+  return {
+    link: (url.searchParams.get("link") || "").trim().slice(0, 2048),
+    company: (url.searchParams.get("company") || "").trim().slice(0, 160),
+    role: (url.searchParams.get("role") || "").trim().slice(0, 160),
+    city: (url.searchParams.get("city") || "").trim().slice(0, 120)
   }
 }
 
@@ -330,18 +375,49 @@ async function renewLocalVacancy (id, days) {
   return renewed
 }
 
-async function publishApplication (application) {
+async function readStoredVacancies (storage) {
+  return storage === "kv" ? readKvVacancies() : readLocalVacancies()
+}
+
+async function publishApplication (application, options = {}) {
   const storage = assertStorageAvailable()
   const vacancy = validateVacancy(application)
   vacancy.applicationId = boundedText(application.id, "solicitação", 128, "")
   if (!vacancy.applicationId) { throw new ApiError(400, "A solicitação não tem um identificador válido.") }
 
-  const existing = storage === "kv" ? await readKvVacancies() : await readLocalVacancies()
+  const existing = await readStoredVacancies(storage)
   const alreadyPublished = existing.find((item) => item.applicationId === vacancy.applicationId)
   if (alreadyPublished) { return alreadyPublished }
 
+  const duplicates = evaluateVacancyDuplicate(activeVacancies(existing), vacancy, {
+    overrideDuplicate: isDuplicateOverride(options)
+  })
+  if (duplicates.hasBlockingLink) {
+    throw new ApiError(
+      409,
+      "Já existe uma vaga ativa com este link. Confirme o override para publicar mesmo assim.",
+      duplicateErrorPayload(
+        "Já existe uma vaga ativa com este link. Confirme o override para publicar mesmo assim.",
+        duplicates
+      )
+    )
+  }
+
   if (storage === "kv") { await writeKvVacancy(vacancy) } else { await writeLocalVacancy(vacancy) }
-  return vacancy
+  const published = { ...vacancy }
+  if (duplicates.softMatches.length || duplicates.overridden) {
+    published.duplicates = duplicateSummary(duplicates)
+  }
+  if (duplicates.overridden) { published.overridden = true }
+  return published
+}
+
+async function findActiveVacancyDuplicates (candidate, options = {}) {
+  const storage = assertStorageAvailable()
+  const existing = await readStoredVacancies(storage)
+  return evaluateVacancyDuplicate(activeVacancies(existing), candidate, {
+    overrideDuplicate: isDuplicateOverride(options)
+  })
 }
 
 function filterVacanciesForResponse (vacancies, request) {
@@ -359,11 +435,21 @@ async function handler (request, response) {
     return
   }
   if (request.method === "GET") {
+    const checkCandidate = duplicateCheckCandidate(request)
+    if (checkCandidate && !isAdminRequest(request)) {
+      sendUnauthorized(response)
+      return
+    }
     try {
-      const vagas = storage === "kv" ? await readKvVacancies() : await readLocalVacancies()
+      const vagas = await readStoredVacancies(storage)
+      if (checkCandidate) {
+        const duplicates = evaluateVacancyDuplicate(activeVacancies(vagas), checkCandidate)
+        sendJson(response, 200, { duplicates: duplicateSummary(duplicates) })
+        return
+      }
       sendJson(response, 200, { vagas: filterVacanciesForResponse(vagas, request) })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível listar as vagas." })
+      sendApiError(response, error, "Não foi possível listar as vagas.")
     }
     return
   }
@@ -391,7 +477,7 @@ async function handler (request, response) {
       if (!deleted) { throw new ApiError(404, "Esta vaga não foi encontrada ou já foi apagada.") }
       sendJson(response, 200, { deleted: true, id })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível apagar a vaga." })
+      sendApiError(response, error, "Não foi possível apagar a vaga.")
     }
     return
   }
@@ -412,23 +498,44 @@ async function handler (request, response) {
       if (!vaga) { throw new ApiError(404, "Esta vaga não foi encontrada ou já foi apagada.") }
       sendJson(response, 200, { vaga })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível renovar a vaga." })
+      sendApiError(response, error, "Não foi possível renovar a vaga.")
     }
     return
   }
 
+  if (!isSameOriginRequest(request)) {
+    sendJson(response, 403, { error: "Requisição bloqueada por política de mesma origem." })
+    return
+  }
+
   try {
-    const vacancy = validateVacancy(await readJsonBody(request))
+    const body = await readJsonBody(request)
+    const vacancy = validateVacancy(body)
+    const existing = await readStoredVacancies(storage)
+    const duplicates = evaluateVacancyDuplicate(activeVacancies(existing), vacancy, {
+      overrideDuplicate: isDuplicateOverride(body)
+    })
+    if (duplicates.hasBlockingLink) {
+      const message = "Já existe uma vaga ativa com este link. Confirme o override para publicar mesmo assim."
+      throw new ApiError(409, message, duplicateErrorPayload(message, duplicates))
+    }
+
     if (storage === "kv") { await writeKvVacancy(vacancy) } else { await writeLocalVacancy(vacancy) }
-    sendJson(response, 201, { vaga: vacancy })
+    const payload = { vaga: vacancy }
+    if (duplicates.softMatches.length || duplicates.overridden) {
+      payload.duplicates = duplicateSummary(duplicates)
+    }
+    if (duplicates.overridden) { payload.overridden = true }
+    sendJson(response, 201, payload)
   } catch (error) {
-    sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível salvar a vaga." })
+    sendApiError(response, error, "Não foi possível salvar a vaga.")
   }
 }
 
 module.exports = handler
 module.exports.validateVacancy = validateVacancy
 module.exports.publishApplication = publishApplication
+module.exports.findActiveVacancyDuplicates = findActiveVacancyDuplicates
 module.exports.normalizeVacancyRecord = normalizeVacancyRecord
 module.exports.isExpiredVacancy = isExpiredVacancy
 module.exports.DEFAULT_EXPIRES_IN_DAYS = DEFAULT_EXPIRES_IN_DAYS

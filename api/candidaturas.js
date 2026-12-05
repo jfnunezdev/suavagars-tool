@@ -4,10 +4,11 @@ const fs = require("node:fs/promises")
 const path = require("node:path")
 const { randomUUID } = require("node:crypto")
 const { isAdminRequest, sendUnauthorized } = require("../lib/admin-auth")
-const { publishApplication } = require("./vagas")
+const { publishApplication, findActiveVacancyDuplicates } = require("./vagas")
 const { isSameOriginRequest } = require("../lib/csrf")
 const { notifyNewApplication } = require("../lib/web-push")
 const { formatSalary } = require("../lib/format")
+const { duplicateSummary } = require("../lib/vacancy-dedupe")
 
 const MAX_BODY_BYTES = 16 * 1024
 const MAX_APPLICATIONS = 100
@@ -17,9 +18,10 @@ const DEFAULT_EXPIRES_IN_DAYS = 15
 const ALLOWED_EXPIRES_IN_DAYS = [15, 30]
 
 class ApiError extends Error {
-  constructor (statusCode, message) {
+  constructor (statusCode, message, details) {
     super(message)
     this.statusCode = statusCode
+    this.details = details || null
   }
 }
 
@@ -28,6 +30,18 @@ function sendJson (response, statusCode, payload) {
   response.setHeader("Content-Type", "application/json; charset=utf-8")
   response.setHeader("Cache-Control", "no-store")
   response.end(JSON.stringify(payload))
+}
+
+function sendApiError (response, error, fallback) {
+  const payload = { error: error && error.message ? error.message : fallback }
+  if (error && error.details && typeof error.details === "object") {
+    Object.assign(payload, error.details)
+  }
+  sendJson(response, error && error.statusCode ? error.statusCode : 500, payload)
+}
+
+function isDuplicateOverride (value) {
+  return Boolean(value && (value.overrideDuplicate === true || value.override === true))
 }
 
 function storageType () {
@@ -129,6 +143,14 @@ function validateApplication (body) {
     link,
     createdAt: new Date().toISOString()
   }
+}
+
+function duplicateError (duplicates) {
+  const message = "Já existe uma vaga ativa com este link. Não é possível enviar outra solicitação para o mesmo anúncio."
+  return new ApiError(409, message, {
+    code: "DUPLICATE_LINK",
+    duplicates: duplicateSummary(duplicates)
+  })
 }
 
 async function kvPipeline (commands) {
@@ -262,19 +284,31 @@ async function handler (request, response) {
       const solicitacoes = storage === "kv" ? await readKvApplications() : await readLocalApplications()
       sendJson(response, 200, { solicitacoes })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível listar as solicitações." })
+      sendApiError(response, error, "Não foi possível listar as solicitações.")
     }
     return
   }
 
   if (request.method === "POST") {
     try {
-      const application = validateApplication(await readJsonBody(request))
+      const body = await readJsonBody(request)
+      const application = validateApplication(body)
+      const duplicates = await findActiveVacancyDuplicates(application, {
+        overrideDuplicate: isAdminRequest(request) && isDuplicateOverride(body)
+      })
+      if (duplicates.hasBlockingLink) { throw duplicateError(duplicates) }
+      if (duplicates.softMatches.length) {
+        application.duplicateWarning = {
+          softMatches: duplicateSummary(duplicates).softMatches
+        }
+      }
       await addApplication(application, storage)
       await notifyNewApplication(application)
-      sendJson(response, 201, { solicitacao: { id: application.id, createdAt: application.createdAt } })
+      const payload = { solicitacao: { id: application.id, createdAt: application.createdAt } }
+      if (application.duplicateWarning) { payload.duplicateWarning = application.duplicateWarning }
+      sendJson(response, 201, payload)
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível enviar a solicitação." })
+      sendApiError(response, error, "Não foi possível enviar a solicitação.")
     }
     return
   }
@@ -297,11 +331,13 @@ async function handler (request, response) {
       const application = applications.find((item) => item.id === id)
       if (!application) { throw new ApiError(404, "Esta solicitação não foi encontrada ou já foi processada.") }
 
-      const vaga = await publishApplication(application)
+      const vaga = await publishApplication(application, {
+        overrideDuplicate: isDuplicateOverride(body)
+      })
       await removeApplication(id, storage)
       sendJson(response, 200, { publicada: true, vaga })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível publicar a vaga." })
+      sendApiError(response, error, "Não foi possível publicar a vaga.")
     }
     return
   }
@@ -319,7 +355,7 @@ async function handler (request, response) {
       if (!removed) { throw new ApiError(404, "Esta solicitação não foi encontrada ou já foi processada.") }
       sendJson(response, 200, { recusada: true, id })
     } catch (error) {
-      sendJson(response, error.statusCode || 500, { error: error.message || "Não foi possível recusar a solicitação." })
+      sendApiError(response, error, "Não foi possível recusar a solicitação.")
     }
   }
 }
