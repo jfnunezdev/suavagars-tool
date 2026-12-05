@@ -3,6 +3,7 @@
 const test = require("node:test")
 const assert = require("node:assert/strict")
 const { extractPage } = require("../api/vaga")
+const { buildDraft } = require("../lib/vacancy-draft")
 
 const source = "https://example.com/vaga/atendente"
 
@@ -157,4 +158,87 @@ test("extractPage selects the most complete JSON-LD JobPosting", () => {
   assert.equal(result.company, "Transportes Sul")
   assert.equal(result.city, "Porto Alegre - RS")
   assert.ok(result.activities.includes("Planejar rotas"))
+})
+
+test("extractPage preserves Gupy JobPosting city and normalizes structured work models", () => {
+  const source = "https://clam-lojas.gupy.io/acme/jobs/123"
+  const models = [
+    ["ON_SITE", "Presencial"],
+    ["HYBRID", "Híbrido"],
+    ["TELECOMMUTE", "Remoto"]
+  ]
+  models.forEach(([jobLocationType, expectedModel]) => {
+    const html = `
+      <html><head><script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@type": "JobPosting",
+          "title": "Atendente de Loja",
+          "hiringOrganization": { "name": "CLAMED Lojas" },
+          "jobLocation": { "address": {
+            "addressLocality": "Cachoeirinha",
+            "addressRegion": "RS",
+            "addressCountry": "BR"
+          } },
+          "jobLocationType": "${jobLocationType}",
+          "description": "Vaga em Cachoeirinha, no Rio Grande do Sul, com referência à cidade de Rio Grande."
+        }
+      </script></head><body></body></html>
+    `
+    const result = extractPage(html, source)
+    assert.equal(result.city, "Cachoeirinha - RS")
+    assert.equal(result.model, expectedModel)
+    const draft = buildDraft(result, { source })
+    assert.equal(draft.draft.city, "Cachoeirinha - RS")
+    assert.equal(draft.draft.model, expectedModel)
+  })
+})
+
+test("extractPage reads Gupy model values and explicit labels from embedded JSON and HTML", () => {
+  const source = "https://clam-lojas.gupy.io/acme/jobs/123"
+  const models = [
+    ["PRESENCIAL", "Presencial"],
+    ["HYBRID", "Híbrido"],
+    ["REMOTE", "Remoto"]
+  ]
+  models.forEach(([workplaceType, expectedModel]) => {
+    const nextData = JSON.stringify({
+      props: {
+        pageProps: {
+          job: {
+            workplaceType,
+            description: "Localização: Cachoeirinha - RS. Modelo: " + expectedModel +
+              ". Unidade regional no Rio Grande do Sul e referência a Rio Grande."
+          }
+        }
+      }
+    })
+    const html = `
+      <html><body>
+        <script id="__NEXT_DATA__" type="application/json">
+          ${nextData}
+        </script>
+        <main><p>Cidade: Cachoeirinha - RS</p></main>
+      </body></html>
+    `
+    const result = extractPage(html, source)
+    assert.equal(result.city, "Cachoeirinha - RS")
+    assert.equal(result.model, expectedModel)
+    const draft = buildDraft(result, { source })
+    assert.equal(draft.draft.city, "Cachoeirinha - RS")
+    assert.equal(draft.draft.model, expectedModel)
+  })
+})
+
+test("extractPage normalizes workplace metadata and visible Gupy model labels", () => {
+  const source = "https://clam-lojas.gupy.io/acme/jobs/123"
+  const cases = [
+    ["<meta name=\"workplaceType\" content=\"PRESENCIAL\">", "", "Presencial"],
+    ["<meta property=\"job:modality\" content=\"HYBRID\">", "", "Híbrido"],
+    ["", "<main><p>Modelo: REMOTE</p></main>", "Remoto"]
+  ]
+  cases.forEach(([head, body, expectedModel]) => {
+    const result = extractPage(`<html><head>${head}</head><body>${body}</body></html>`, source)
+    assert.equal(result.model, expectedModel)
+  })
 })

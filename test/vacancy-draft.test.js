@@ -2,7 +2,12 @@
 
 const test = require("node:test")
 const assert = require("node:assert/strict")
-const { extractFromText, buildDraft } = require("../lib/vacancy-draft")
+const {
+  extractFromText,
+  buildDraft,
+  findCityInText,
+  normalizeCityValue
+} = require("../lib/vacancy-draft")
 
 const source = "https://portal.example/vaga/1"
 const baseDraft = {
@@ -49,6 +54,37 @@ test("extractFromText parses labeled pasted text", () => {
   assert.ok(!result.benefits.includes("Ensino médio"))
   assert.equal(result.link, "https://example.com/vagas/123")
   assert.equal(result.source, source)
+})
+
+test("city extraction prefers the actual location over state and unrelated city mentions", () => {
+  const text = [
+    "Cidade: Cachoeirinha - RS",
+    "A vaga atende a região do Rio Grande do Sul e tem interface com Rio Grande."
+  ].join("\n")
+  const extracted = extractFromText(text, source)
+  assert.equal(extracted.city, "Cachoeirinha - RS")
+  assert.equal(findCityInText("Rio Grande do Sul; Cachoeirinha; unidade de Rio Grande"), "Cachoeirinha - RS")
+  assert.equal(findCityInText("Cachoeirinha - RS; Rio Grande - RS"), "Cachoeirinha - RS")
+  assert.equal(normalizeCityValue("Cachoeirinha - RS (Rio Grande do Sul)"), "Cachoeirinha - RS")
+})
+
+test("extractFromText normalizes explicit model labels for Gupy vacancies", () => {
+  const models = [
+    ["Presencial", "Presencial"],
+    ["Híbrido", "Híbrido"],
+    ["Remoto", "Remoto"]
+  ]
+  models.forEach(([value, expected]) => {
+    const result = extractFromText(
+      `Cargo: Analista\nCidade: Cachoeirinha - RS\nModelo: ${value}\nRio Grande do Sul`,
+      "https://clam-lojas.gupy.io/acme/jobs/123"
+    )
+    assert.equal(result.city, "Cachoeirinha - RS")
+    assert.equal(result.model, expected)
+    const draft = buildDraft(result, { source: result.link })
+    assert.equal(draft.draft.city, "Cachoeirinha - RS")
+    assert.equal(draft.draft.model, expected)
+  })
 })
 
 test("extractFromText uses the first usable line as role title", () => {

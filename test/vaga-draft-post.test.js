@@ -4,6 +4,8 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const handler = require("../api/vaga")
 const { createSessionCookie } = require("../lib/admin-auth")
+const { extractPage } = require("../api/vaga")
+const { buildDraft } = require("../lib/vacancy-draft")
 
 const password = "test-panel-password"
 const host = "panel.example"
@@ -148,4 +150,34 @@ test("mergeDraftFields fills only empty fields and reports fallback use", () => 
   assert.equal(merged.draft.company, "Loja Teste")
   assert.equal(merged.draft.city, "Caxias do Sul - RS")
   assert.equal(merged.usedFallback, true)
+})
+
+test("Gupy page extraction keeps its explicit city and workplace model when merged with pasted text", () => {
+  const source = "https://clam-lojas.gupy.io/acme/jobs/123"
+  const html = `
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Atendente de Loja",
+        "hiringOrganization": { "name": "CLAMED Lojas" },
+        "jobLocation": { "address": {
+          "addressLocality": "Cachoeirinha",
+          "addressRegion": "RS",
+          "addressCountry": "BR"
+        } },
+        "jobLocationType": "HYBRID",
+        "description": "Unidade em Cachoeirinha, no Rio Grande do Sul, com referência a Rio Grande."
+      }
+    </script>
+  `
+  const pageDraft = buildDraft(extractPage(html, source), { source })
+  const pastedDraft = buildDraft([
+    "Cidade: Rio Grande - RS",
+    "Modelo: Presencial"
+  ].join("\n"), { source })
+  const merged = handler.mergeDraftFields(pageDraft.draft, pastedDraft.draft)
+
+  assert.equal(merged.draft.city, "Cachoeirinha - RS")
+  assert.equal(merged.draft.model, "Híbrido")
 })

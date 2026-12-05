@@ -34,6 +34,7 @@ const {
   normalizeCityValue,
   isStateOnlyLocation,
   normalizeContractType,
+  normalizeModel,
   titleIsUsable,
   buildDraft
 } = require("../lib/vacancy-draft")
@@ -426,6 +427,42 @@ async function handleDraftPost (request, response) {
   }
 }
 
+function modelFromEmbeddedData (value) {
+  const allowed = ["Remoto", "Híbrido", "Presencial"]
+  const normalizeKnownModel = (candidate) => {
+    const model = normalizeModel(valueText(candidate))
+    return allowed.includes(model) ? model : ""
+  }
+  const explicitModel = (text) => {
+    const match = String(text || "").match(
+      /(?:modelo|modalidade|formato|regime de trabalho|workplace(?:\s+type)?|work\s+model)\s*[:\-–]\s*(remoto|remote|telecommute|h[ií]brido|hybrid|presencial|presential|on[\s_-]*site|onsite|home[\s_-]*office)\b/i
+    )
+    return match ? normalizeKnownModel(match[1]) : ""
+  }
+  if (typeof value === "string") { return explicitModel(value) }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const model = modelFromEmbeddedData(item)
+      if (model) { return model }
+    }
+    return ""
+  }
+  if (!value || typeof value !== "object") { return "" }
+  const entries = Object.entries(value)
+  for (const [key, nested] of entries) {
+    const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, "")
+    if (/^(?:joblocationtype|workplacetype|workplacemode|workmodel|workplace|workstyle|modality|modalidade|modelo|model)$/.test(normalizedKey)) {
+      const model = normalizeKnownModel(nested)
+      if (model) { return model }
+    }
+  }
+  for (const [, nested] of entries) {
+    const model = modelFromEmbeddedData(nested)
+    if (model) { return model }
+  }
+  return ""
+}
+
 function extractPage (html, source) {
   const result = {
     title: "",
@@ -441,11 +478,19 @@ function extractPage (html, source) {
     source
   }
   const postings = []
-  const scriptPattern = /<script\b(?=[^>]*\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json))[^>]*>([\s\S]*?)<\/script\s*>/gi
+  let embeddedModel = ""
+  const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
   let scriptMatch
   while ((scriptMatch = scriptPattern.exec(html))) {
     try {
-      collectJobPostings(JSON.parse(scriptMatch[1]), postings)
+      const data = JSON.parse(scriptMatch[2])
+      const attributes = scriptMatch[1]
+      const isJsonLd = /\btype\s*=\s*(?:"application\/ld\+json"|'application\/ld\+json'|application\/ld\+json)/i.test(attributes)
+      const isEmbeddedJson = /\btype\s*=\s*(?:"application\/json"|'application\/json'|application\/json)|\bid\s*=\s*(?:"__NEXT_DATA__"|'__NEXT_DATA__'|__NEXT_DATA__)/i.test(attributes)
+      if (isJsonLd) {
+        collectJobPostings(data, postings)
+      }
+      if (!embeddedModel && isEmbeddedJson) { embeddedModel = modelFromEmbeddedData(data) }
     } catch {
       // Other structured data and visible text are still parsed below.
     }
@@ -458,9 +503,7 @@ function extractPage (html, source) {
     result.company = valueText(job.hiringOrganization && (job.hiringOrganization.name || job.hiringOrganization)) ||
       valueText(job.company || job.employer)
     result.city = locationText(job.jobLocation || job.applicantLocationRequirements)
-    result.model = /telecommute|remote|trabalho\s+remoto/i.test(valueText(job.jobLocationType))
-      ? "Remoto"
-      : ""
+    result.model = modelFromEmbeddedData(job)
     result.salary = salaryText(job.baseSalary || job.estimatedSalary)
     result.contractType = normalizeContractType(valueText(job.employmentType))
     result.schedule = valueText(job.workHours)
@@ -491,7 +534,16 @@ function extractPage (html, source) {
     location: "city",
     "og:locality": "city",
     "job:location_type": "model",
+    "job:workplace_type": "model",
+    "job:modality": "model",
+    "job:workstyle": "model",
     workstyle: "model",
+    workplace_type: "model",
+    workplacetype: "model",
+    workmodel: "model",
+    modality: "model",
+    modalidade: "model",
+    modelo: "model",
     "job:salary": "salary",
     salary: "salary",
     "job:employment_type": "contractType",
@@ -507,13 +559,15 @@ function extractPage (html, source) {
   }
   Object.keys(metaFields).forEach((key) => {
     const field = metaFields[key]
-    if (!result[field] && meta[key]) { result[field] = cleanText(meta[key]) }
+    if (!result[field] && meta[key]) {
+      result[field] = field === "model" ? normalizeModel(meta[key]) : cleanText(meta[key])
+    }
   })
 
   const microFields = {
     company: ["hiringOrganization", "company", "organization"],
     city: ["jobLocation", "addressLocality", "location"],
-    model: ["jobLocationType"],
+    model: ["jobLocationType", "workplaceType", "workplaceMode", "workModel", "workstyle", "modality", "modalidade", "modelo"],
     salary: ["baseSalary", "salary"],
     contractType: ["employmentType"],
     schedule: ["workHours"],
@@ -571,10 +625,13 @@ function extractPage (html, source) {
       /\b(?:requisitos?|qualifica[cç][oõ]es?|experi[eê]ncia|ensino (?:m[eé]dio|superior)|CNH|disponibilidade|conhecimento)\b/i)
   }
   if (!result.model) {
-    const modelMatch = text.match(/\b(remoto|híbrido|hibrido|presencial|home\s*office)\b/i)
-    if (modelMatch) {
-      result.model = modelMatch[1].charAt(0).toUpperCase() + modelMatch[1].slice(1).toLowerCase()
-    }
+    result.model = embeddedModel
+  }
+  if (!result.model) {
+    const labeledModel = labeledSection(text, "model")
+    const modelMatch = text.match(/\b(remoto|remote|telecommute|híbrido|hibrido|hybrid|presencial|presential|on[\s_-]*site|onsite|home[\s_-]*office)\b/i)
+    const modelCandidate = labeledModel || (modelMatch && modelMatch[1])
+    if (modelCandidate) { result.model = normalizeModel(modelCandidate) }
   }
   const salaryFromText = extractSalaryFromText(text)
   if (salaryFromText && (!result.salary || !/\d/.test(result.salary))) {
@@ -594,12 +651,15 @@ function extractPage (html, source) {
     const cityMatch = text.match(/(?:cidade|local|localidade)\s*[:\-–]\s*([^.\n;]+)/i)
     if (cityMatch) { result.city = cityMatch[1].trim() }
   }
-  const cityFromText = findCityInText(`${text}\n${jobDescription}`)
+  const cityFromText = findCityInText(jobDescription) ||
+    findCityInText(description) ||
+    findCityInText(htmlCandidates.contentText)
   if (cityFromText && (!result.city || isStateOnlyLocation(result.city))) { result.city = cityFromText }
   const linkDetails = extractLinkDetails(source)
   if (!result.company && linkDetails.company) { result.company = linkDetails.company }
   if (!result.city && linkDetails.city) { result.city = linkDetails.city }
   result.city = normalizeCityValue(result.city)
+  result.model = normalizeModel(result.model)
   result.benefits = cleanBenefitsText(result.benefits)
   result.requirements = removeDuplicateRequirementText(result.requirements, result.activities, result.benefits)
 
