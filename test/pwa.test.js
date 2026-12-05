@@ -17,14 +17,14 @@ function isInsideScope (url, scope) {
   return url === scope || url.startsWith(scope)
 }
 
-test("public manifest uses the root identity and the green theme", function () {
+test("public manifest uses the root identity and the navy brand theme", function () {
   const manifest = readJson("public/manifest.json")
   assert.equal(manifest.id, "/")
   assert.equal(manifest.start_url, "/")
   assert.equal(manifest.scope, "/")
   assert.equal(manifest.short_name, "SUA VAGA")
   assert.equal(manifest.description, "Vagas de emprego no Rio Grande do Sul no Sua Vaga RS.")
-  assert.equal(manifest.theme_color, "#16a34a")
+  assert.equal(manifest.theme_color, "#17325c")
   assert.ok(isInsideScope(manifest.start_url, manifest.scope))
   assert.ok(!JSON.stringify(manifest).includes("?pwa="))
 })
@@ -220,12 +220,29 @@ test("the local server mirrors the admin redirect and privacy headers", function
   assert.match(source, /private, no-store, max-age=0/)
 })
 
-test("the public HTML points at the green theme and its own manifest", function () {
+test("the public HTML points at the navy theme and its own manifest", function () {
   const html = readFile("index.html")
-  assert.match(html, /content="#16a34a"/)
+  assert.match(html, /content="#17325c"/)
   assert.match(html, /href="\/manifest\.json"/)
   assert.match(html, /href="\/icon-192\.png"/)
   assert.ok(!html.includes("?pwa="))
+})
+
+test("public legal pages use the brand theme and accessible link/menu states", function () {
+  for (const page of ["privacidade.html", "termos.html", "sobre.html", "vagas.html"]) {
+    const html = readFile(page)
+    assert.match(html, /name="theme-color" content="#17325c"/, page)
+    assert.match(html, /mobile-menu-toggle__line/, page)
+  }
+  const privacy = readFile("privacidade.html")
+  const css = readFile("public.css")
+  assert.match(privacy, /Voltar para a página inicial/)
+  assert.match(css, /\.footer-link:hover,[\s\S]*?\.footer-link:active/)
+  assert.match(css, /\.footer-link:focus-visible/)
+  assert.match(css, /\.mobile-menu-toggle__line:nth-child\(2\)/)
+  assert.match(css, /\.mobile-menu-toggle:focus-visible/)
+  assert.match(css, /\.mobile-menu-toggle:active/)
+  assert.doesNotMatch(css, /#16a34a|#12833d|--green/)
 })
 
 test("public site copy covers Rio Grande do Sul instead of Caxias do Sul", function () {
