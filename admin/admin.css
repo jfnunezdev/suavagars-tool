@@ -203,6 +203,16 @@
   grid-template-columns: 1fr;
 }
 
+.instagram-art-selector {
+  margin: 18px 0 12px;
+}
+.instagram-art-help {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
 @media (max-width: 520px) {
   .manager-heading {
     align-items: flex-start;

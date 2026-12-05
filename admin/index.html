@@ -318,6 +318,16 @@
             <section class="card" aria-labelledby="image-heading">
               <h2 id="image-heading">Imagem para Instagram</h2>
               <p class="intro">Gere a arte quadrada para acompanhar a legenda.</p>
+              <div class="field instagram-art-selector">
+                <label for="instagram-art-type">Tipo de arte</label>
+                <select id="instagram-art-type" aria-describedby="instagram-art-help">
+                  <option value="vacancy" selected>Vaga individual</option>
+                  <option value="site-promo">Resumo / chamada para o site e canal</option>
+                </select>
+                <p id="instagram-art-help" class="instagram-art-help">
+                  Destaque uma vaga específica ou divulgue oportunidades em suavagars.com.br e no canal do WhatsApp.
+                </p>
+              </div>
               <div class="button-row">
                 <button id="generate-image" type="button" aria-busy="false">
                   <span class="spinner" id="image-spinner" hidden></span>GERAR IMAGEM PARA INSTAGRAM
@@ -346,7 +356,7 @@
               ></textarea>
             </div>
             <button id="copy-instagram" class="secondary" type="button">COPIAR LEGENDA</button>
-            <p class="instagram-link-notice">
+            <p id="instagram-link-notice" class="instagram-link-notice">
               ⚠️ Lembre-se: atualize o link na sua bio com o link desta vaga antes de publicar.
             </p>
             <p id="instagram-status" class="status" role="status" aria-live="polite"></p>

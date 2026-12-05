@@ -127,6 +127,34 @@ test("the admin editor only exposes the link draft flow", function () {
   assert.doesNotMatch(css, /draft-mode-switch|#vacancy-text/)
 })
 
+test("Instagram image supports vacancy and site promotion without changing the LINK or WhatsApp flow", function () {
+  const html = readFile("admin/index.html")
+  const editor = readFile("admin/editor.js")
+  const css = readFile("admin/admin.css")
+
+  assert.match(html, /<select id="instagram-art-type"[^>]*>/)
+  assert.match(html, /<option value="vacancy" selected>Vaga individual<\/option>/)
+  assert.match(html, /<option value="site-promo">Resumo \/ chamada para o site e canal<\/option>/)
+  assert.match(html, /id="post-canvas" width="1080" height="1080"/)
+  assert.match(css, /\.instagram-art-selector\s*\{/)
+  assert.match(editor, /instagramArtTypeInput\.value = "vacancy"/)
+  assert.match(editor, /if \(!isSitePromo\) \{ fillFromLink\(linkInput\.value\.trim\(\)\) \}/)
+
+  assert.match(editor, /VAGAS NOVAS/)
+  assert.match(editor, /TODOS OS DIAS/)
+  assert.match(editor, /suavagars\.com\.br/)
+  assert.match(editor, /Acesse pelo link da bio/)
+  assert.match(editor, /CANAL DO WHATSAPP/)
+  assert.match(editor, /https:\/\/whatsapp\.com\/channel\/0029VbEAoWKHwXb8eaOKcQ2p/)
+  assert.match(editor, /Acompanhe novas oportunidades/)
+  assert.match(editor, /buildSitePromoCaption\(\)/)
+
+  assert.match(editor, /📢 VAGA NOVA - /)
+  assert.match(editor, /📌 Vagas todos os dias no meu Canal do WhatsApp - Link na bio/)
+  assert.match(editor, /whatsappPostOutput\.value = whatsappLines\.join\("\\n"\)/)
+  assert.match(editor, /👉 Candidate-se aqui: /)
+})
+
 test("the admin editor places the clear action with the link tools and gives generate-post full width", function () {
   const html = readFile("admin/index.html")
   const css = readFile("admin/admin.css")

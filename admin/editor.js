@@ -14,6 +14,9 @@
   const benefitsInput = document.getElementById("benefits")
   const requirementsInput = document.getElementById("requirements")
   const instagramCaptionOutput = document.getElementById("instagram-caption")
+  const instagramArtTypeInput = document.getElementById("instagram-art-type")
+  const instagramArtHelp = document.getElementById("instagram-art-help")
+  const instagramLinkNotice = document.getElementById("instagram-link-notice")
   const whatsappPostOutput = document.getElementById("whatsapp-post")
   const instagramStatus = document.getElementById("instagram-status")
   const whatsappStatus = document.getElementById("whatsapp-status")
@@ -36,10 +39,65 @@
   const canvas = document.getElementById("post-canvas")
   const context = canvas.getContext("2d")
   const preview = document.getElementById("image-preview")
+  const WHATSAPP_CHANNEL_URL = "https://whatsapp.com/channel/0029VbEAoWKHwXb8eaOKcQ2p"
   let imageUrl = ""
   let generatedImageBlob = null
   let manualFields = {}
   let lastAutoValues = {}
+
+  function isSitePromoMode () {
+    return instagramArtTypeInput.value === "site-promo"
+  }
+
+  function updateInstagramArtHelp () {
+    const isSitePromo = isSitePromoMode()
+    instagramArtHelp.textContent = isSitePromo
+      ? "Divulgue as vagas em suavagars.com.br e convide o público para o canal do WhatsApp."
+      : "Gere uma arte individual com os dados da vaga selecionada."
+    instagramLinkNotice.textContent = isSitePromo
+      ? "📌 No modo divulgação, mantenha suavagars.com.br no link da bio. O canal do WhatsApp estará na legenda."
+      : "⚠️ Lembre-se: atualize o link na sua bio com o link desta vaga antes de publicar."
+    preview.alt = isSitePromo
+      ? "Prévia da arte de divulgação do site e do canal do WhatsApp"
+      : "Prévia da imagem da vaga"
+  }
+
+  function clearGeneratedImage () {
+    if (imageUrl) {
+      URL.revokeObjectURL(imageUrl)
+    }
+    imageUrl = ""
+    generatedImageBlob = null
+    preview.removeAttribute("src")
+    document.getElementById("preview-wrap").hidden = true
+    document.getElementById("download-image").disabled = true
+    document.getElementById("btnCopiarImagem").disabled = true
+    document.getElementById("btnCompartilharImagem").hidden = true
+  }
+
+  function buildSitePromoCaption () {
+    const channelCallToAction = WHATSAPP_CHANNEL_URL
+      ? "📲 Entre também no nosso canal do WhatsApp: " + WHATSAPP_CHANNEL_URL
+      : "📲 Entre também no nosso canal do WhatsApp pelo link da bio."
+    return [
+      "📢 Vagas novas todos os dias no Sua Vaga RS!",
+      "",
+      "Encontre oportunidades de emprego em suavagars.com.br.",
+      "🔗 Acesse o site pelo link da bio.",
+      channelCallToAction,
+      "",
+      "#vagas #emprego #vagasrs #suavagars"
+    ].join("\n")
+  }
+
+  updateInstagramArtHelp()
+  instagramArtTypeInput.addEventListener("change", function () {
+    updateInstagramArtHelp()
+    clearGeneratedImage()
+    instagramCaptionOutput.value = ""
+    instagramStatus.textContent = ""
+    imageStatus.textContent = ""
+  })
 
   const editableFields = {
     company: companyInput,
@@ -1251,6 +1309,8 @@
     draftFilled.textContent = ""
     draftMissing.textContent = ""
     draftWarnings.textContent = ""
+    instagramArtTypeInput.value = "vacancy"
+    updateInstagramArtHelp()
     instagramCaptionOutput.value = ""
     whatsappPostOutput.value = ""
     fetchStatus.textContent = ""
@@ -1259,16 +1319,7 @@
     instagramStatus.textContent = ""
     whatsappStatus.textContent = ""
     imageStatus.textContent = ""
-    if (imageUrl) {
-      URL.revokeObjectURL(imageUrl)
-    }
-    imageUrl = ""
-    generatedImageBlob = null
-    preview.removeAttribute("src")
-    document.getElementById("preview-wrap").hidden = true
-    document.getElementById("download-image").disabled = true
-    document.getElementById("btnCopiarImagem").disabled = true
-    document.getElementById("btnCompartilharImagem").hidden = true
+    clearGeneratedImage()
     setOutputTab("instagram")
     linkInput.focus()
   })
@@ -1393,45 +1444,50 @@
     const requirements = summarizeItems(requirementsInput.value, 5, 90)
     const benefits = summarizeItems(benefitsInput.value, 5, 90)
 
-    const instagramLines = [
-      "📢 VAGA NOVA - " + role,
-      "🏢 Empresa: " + company,
-      "📍 " + city,
-      "💰 Salário: " + salary,
-      "📋 Contrato: " + contractType,
-      "🕐 Horário: " + schedule,
-      "",
-      "O que você vai fazer:",
-      activities
-        .map(function (item) {
-          return "• " + item
-        })
-        .join("\n"),
-      "",
-      "Requisitos:",
-      requirements
-        .map(function (item) {
-          return "✔ " + item
-        })
-        .join("\n"),
-      "",
-      "Benefícios:",
-      benefits
-        .map(function (item) {
-          return "✔ " + item
-        })
-        .join("\n"),
-      "",
-      "📣 Comente EU QUERO / Link na bio",
-      "🔗 Link na bio para se candidatar",
-      "#vagas #caxiasdosul #vagasrs",
-      "📌 Vagas todos os dias no meu Canal do WhatsApp - Link na bio"
-    ]
-    instagramCaptionOutput.value = instagramLines
-      .join("\n")
-      .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "")
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
+    if (isSitePromoMode()) {
+      instagramCaptionOutput.value = buildSitePromoCaption()
+      instagramStatus.textContent = "Legenda de divulgação do site e do canal pronta."
+    } else {
+      const instagramLines = [
+        "📢 VAGA NOVA - " + role,
+        "🏢 Empresa: " + company,
+        "📍 " + city,
+        "💰 Salário: " + salary,
+        "📋 Contrato: " + contractType,
+        "🕐 Horário: " + schedule,
+        "",
+        "O que você vai fazer:",
+        activities
+          .map(function (item) {
+            return "• " + item
+          })
+          .join("\n"),
+        "",
+        "Requisitos:",
+        requirements
+          .map(function (item) {
+            return "✔ " + item
+          })
+          .join("\n"),
+        "",
+        "Benefícios:",
+        benefits
+          .map(function (item) {
+            return "✔ " + item
+          })
+          .join("\n"),
+        "",
+        "📣 Comente EU QUERO / Link na bio",
+        "🔗 Link na bio para se candidatar",
+        "#vagas #caxiasdosul #vagasrs",
+        "📌 Vagas todos os dias no meu Canal do WhatsApp - Link na bio"
+      ]
+      instagramCaptionOutput.value = instagramLines
+        .join("\n")
+        .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "")
+        .replace(/[ \t]+\n/g, "\n")
+        .replace(/\n{3,}/g, "\n\n")
+    }
 
     const whatsappLines = [
       "*🔥 VAGA NOVA - " + role + "*",
@@ -1620,11 +1676,13 @@
   })
 
   document.getElementById("share-whatsapp").addEventListener("click", function () {
-    window.open(
-      "https://whatsapp.com/channel/0029VbEAoWKHwXb8eaOKcQ2p",
-      "_blank",
-      "noopener,noreferrer"
-    )
+    if (WHATSAPP_CHANNEL_URL) {
+      window.open(
+        WHATSAPP_CHANNEL_URL,
+        "_blank",
+        "noopener,noreferrer"
+      )
+    }
   })
 
   document.getElementById("visit-instagram").addEventListener("click", function () {
@@ -1673,14 +1731,39 @@
     return words.length ? words.join(" ") + "…" : "…"
   }
 
+  function saveGeneratedImage (button, spinner) {
+    if (imageUrl) {
+      URL.revokeObjectURL(imageUrl)
+    }
+    canvas.toBlob(function (blob) {
+      button.disabled = false
+      button.setAttribute("aria-busy", "false")
+      spinner.hidden = true
+      if (!blob) {
+        imageStatus.textContent = "Não foi possível criar a imagem. Tente novamente."
+        return
+      }
+      generatedImageBlob = blob
+      imageUrl = URL.createObjectURL(blob)
+      preview.src = imageUrl
+      document.getElementById("preview-wrap").hidden = false
+      document.getElementById("download-image").disabled = false
+      document.getElementById("btnCopiarImagem").disabled = false
+      imageStatus.textContent = "Imagem pronta. Você pode baixar e publicar."
+    }, "image/png")
+  }
+
   document.getElementById("generate-image").addEventListener("click", function () {
     const button = document.getElementById("generate-image")
     const spinner = document.getElementById("image-spinner")
+    const isSitePromo = isSitePromoMode()
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     spinner.hidden = false
-    imageStatus.textContent = "Gerando imagem da vaga..."
-    fillFromLink(linkInput.value.trim())
+    imageStatus.textContent = isSitePromo
+      ? "Gerando divulgação do site e do canal do WhatsApp..."
+      : "Gerando imagem da vaga..."
+    if (!isSitePromo) { fillFromLink(linkInput.value.trim()) }
     const company = companyInput.value.trim() || "Empresa Confidencial"
     const role = roleInput.value.trim() || "Cargo não identificado"
     const city = cityInput.value.trim() || "A consultar"
@@ -1710,6 +1793,37 @@
     context.fillStyle = "#FFFFFF"
     context.fillRect(logoX - 24, logoY - 8, logoWidth + 48, logoHeight + 16)
     context.drawImage(logo, logoX, logoY, logoWidth, logoHeight)
+
+    if (isSitePromo) {
+      context.textAlign = "center"
+      context.textBaseline = "middle"
+      context.fillStyle = "#0B5CFF"
+      context.font = "700 68px Arial, Helvetica, sans-serif"
+      context.fillText("VAGAS NOVAS", 540, 340)
+      context.fillText("TODOS OS DIAS", 540, 420)
+      context.font = "700 58px Arial, Helvetica, sans-serif"
+      context.fillText("suavagars.com.br", 540, 520)
+      context.fillStyle = "#31516d"
+      context.font = "500 38px Arial, Helvetica, sans-serif"
+      context.fillText("Acesse pelo link da bio", 540, 590)
+
+      context.fillStyle = "#25D366"
+      roundedRect(context, 250, 680, 580, 100, 45)
+      context.fillStyle = "#124b2a"
+      context.font = "700 39px Arial, Helvetica, sans-serif"
+      context.fillText("CANAL DO WHATSAPP", 540, 730)
+
+      context.fillStyle = "#31516d"
+      context.font = "500 30px Arial, Helvetica, sans-serif"
+      context.fillText("Acompanhe novas oportunidades", 540, 815)
+      context.fillStyle = "#0B5CFF"
+      context.font = "700 34px Arial, Helvetica, sans-serif"
+      context.fillText("@suavagars", 540, 970)
+      instagramCaptionOutput.value = buildSitePromoCaption()
+      instagramStatus.textContent = "Legenda de divulgação do site e do canal pronta."
+      saveGeneratedImage(button, spinner)
+      return
+    }
 
     context.fillStyle = "#0B5CFF"
     context.textAlign = "center"
@@ -1813,28 +1927,7 @@
     context.fillStyle = "#0B5CFF"
     context.font = "700 34px Arial, Helvetica, sans-serif"
     context.fillText("@suavagars", 540, 970)
-
-    if (imageUrl) {
-      URL.revokeObjectURL(imageUrl)
-    }
-    canvas.toBlob(function (blob) {
-      const button = document.getElementById("generate-image")
-      const spinner = document.getElementById("image-spinner")
-      button.disabled = false
-      button.setAttribute("aria-busy", "false")
-      spinner.hidden = true
-      if (!blob) {
-        imageStatus.textContent = "Não foi possível criar a imagem. Tente novamente."
-        return
-      }
-      generatedImageBlob = blob
-      imageUrl = URL.createObjectURL(blob)
-      preview.src = imageUrl
-      document.getElementById("preview-wrap").hidden = false
-      document.getElementById("download-image").disabled = false
-      document.getElementById("btnCopiarImagem").disabled = false
-      imageStatus.textContent = "Imagem pronta. Você pode baixar e publicar."
-    }, "image/png")
+    saveGeneratedImage(button, spinner)
   })
 
   document.getElementById("btnCopiarImagem").addEventListener("click", async function () {
@@ -1881,6 +1974,7 @@
       return
     }
 
+    const isSitePromo = isSitePromoMode()
     const imageFile = new File([generatedImageBlob], "sua-vaga-rs.png", { type: "image/png" })
     if (typeof navigator.canShare === "function" && !navigator.canShare({ files: [imageFile] })) {
       imageStatus.textContent =
@@ -1890,8 +1984,10 @@
     try {
       await navigator.share({
         files: [imageFile],
-        title: "Sua Vaga RS - Vaga",
-        text: "Imagem da vaga pronta para compartilhar."
+        title: isSitePromo ? "Sua Vaga RS - Oportunidades" : "Sua Vaga RS - Vaga",
+        text: isSitePromo
+          ? "Confira vagas em suavagars.com.br e acompanhe o canal do WhatsApp."
+          : "Imagem da vaga pronta para compartilhar."
       })
       imageStatus.textContent = "Imagem compartilhada."
     } catch (error) {
