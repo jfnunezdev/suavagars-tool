@@ -538,5 +538,6 @@ module.exports.publishApplication = publishApplication
 module.exports.findActiveVacancyDuplicates = findActiveVacancyDuplicates
 module.exports.normalizeVacancyRecord = normalizeVacancyRecord
 module.exports.isExpiredVacancy = isExpiredVacancy
+module.exports.filterVacanciesForResponse = filterVacanciesForResponse
 module.exports.DEFAULT_EXPIRES_IN_DAYS = DEFAULT_EXPIRES_IN_DAYS
 module.exports.ALLOWED_EXPIRES_IN_DAYS = ALLOWED_EXPIRES_IN_DAYS

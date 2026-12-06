@@ -5,8 +5,10 @@ const assert = require("node:assert/strict")
 const {
   validateVacancy,
   normalizeVacancyRecord,
-  isExpiredVacancy
+  isExpiredVacancy,
+  filterVacanciesForResponse
 } = require("../api/vagas")
+const { createSessionCookie } = require("../lib/admin-auth")
 
 const validVacancy = {
   role: "Atendente",
@@ -93,4 +95,24 @@ test("isExpiredVacancy detects expired vacancies", () => {
   const expired = { ...active, expiresAt: "2020-01-16T00:00:00.000Z" }
   assert.equal(isExpiredVacancy(active, new Date("2026-01-10T00:00:00.000Z")), false)
   assert.equal(isExpiredVacancy(expired, new Date("2026-01-10T00:00:00.000Z")), true)
+})
+
+test("filterVacanciesForResponse keeps expired vacancies only for authenticated admins", () => {
+  const previousPassword = process.env.GESTOR_PASSWORD
+  process.env.GESTOR_PASSWORD = "test-password"
+  try {
+    const active = { ...validVacancy, id: "1", expiresAt: "2099-01-16T00:00:00.000Z" }
+    const expired = { ...active, id: "2", expiresAt: "2020-01-16T00:00:00.000Z" }
+    const adminRequest = {
+      headers: { cookie: createSessionCookie({ headers: {} }, "test-password") }
+    }
+    assert.deepEqual(filterVacanciesForResponse([active, expired], adminRequest), [active, expired])
+    assert.deepEqual(filterVacanciesForResponse([active, expired], { headers: {} }), [active])
+  } finally {
+    if (previousPassword === undefined) {
+      delete process.env.GESTOR_PASSWORD
+    } else {
+      process.env.GESTOR_PASSWORD = previousPassword
+    }
+  }
 })

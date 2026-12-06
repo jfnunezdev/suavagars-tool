@@ -9,12 +9,13 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="PAINEL" />
+    <meta name="svrs-build" content="20261206c" />
     <title>PAINEL - Sua Vaga RS</title>
     <link rel="manifest" href="/admin/manifest.json" />
     <link rel="apple-touch-icon" href="/admin/icon-192.png" />
     <link rel="icon" type="image/png" href="/icone-app.png?v=20261205b" />
     <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/admin/admin.css" />
+    <link rel="stylesheet" href="/admin/admin.css?v=20261206c" />
   </head>
   <body class="admin-page">
     <header class="manager-brand">
@@ -23,6 +24,9 @@
       <p>Editor de posts e aprovação de vagas</p>
       <button id="notification-enable" class="notification-enable notification-fallback" type="button" hidden>
         Ativar alertas
+      </button>
+      <button id="app-update" class="notification-enable" type="button" hidden>
+        ATUALIZAR PAINEL
       </button>
       <p id="notification-status" class="notification-status" role="status" aria-live="polite" hidden></p>
     </header>
@@ -101,6 +105,14 @@
           aria-controls="view-aprovacao"
         >
           APROVAÇÃO
+        </button>
+        <button
+          id="tab-expiradas"
+          type="button"
+          aria-current="false"
+          aria-controls="view-expiradas"
+        >
+          EXPIRADAS
         </button>
         <button id="logout-button" class="secondary" type="button" aria-busy="false">
           <span class="spinner" id="logout-spinner" hidden></span>SAIR
@@ -413,6 +425,17 @@
             <p id="published-status" class="manager-status" role="status" aria-live="polite"></p>
             <div id="published-list" class="manager-list"></div>
           </section>
+        </section>
+      </main>
+
+      <main id="view-expiradas" class="admin-view manager-page" hidden>
+        <section id="expired-panel">
+          <header class="manager-heading">
+            <div>
+              <h1>VAGAS EXPIRADAS</h1>
+              <p class="intro">Renove ou exclua as vagas que saíram do site.</p>
+            </div>
+          </header>
 
           <section class="manager-section" aria-labelledby="expired-title">
             <h2 id="expired-title">
@@ -428,9 +451,9 @@
 
     <canvas id="post-canvas" width="1080" height="1080" hidden></canvas>
 
-    <script src="/admin/editor.js" defer></script>
-    <script src="/admin/aprovacao.js" defer></script>
-    <script src="/admin/auth.js" defer></script>
-    <script src="/admin/index.js" defer></script>
+    <script src="/admin/editor.js?v=20261206c" defer></script>
+    <script src="/admin/aprovacao.js?v=20261206c" defer></script>
+    <script src="/admin/auth.js?v=20261206c" defer></script>
+    <script src="/admin/index.js?v=20261206c" defer></script>
   </body>
 </html>

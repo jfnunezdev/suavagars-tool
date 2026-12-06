@@ -2,6 +2,10 @@
   background: #eaf6ff;
 }
 
+.admin-page .app-nav {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .admin-page .manager-brand {
   margin: -24px -16px 24px;
   padding: 26px 18px 24px;
@@ -225,6 +229,12 @@
 }
 
 @media (max-width: 520px) {
+  .admin-page .app-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .admin-page #logout-button {
+    grid-column: 1 / -1;
+  }
   .manager-heading {
     align-items: flex-start;
     flex-direction: column;

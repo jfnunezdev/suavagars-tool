@@ -88,10 +88,18 @@ test("public service worker never serves private pages or uses stale query flags
 
 test("admin service worker uses the /admin/ scope and never falls back to the public index", function () {
   const source = readFile("admin/sw.js")
-  assert.match(source, /svrs-admin-v10/)
+  assert.match(source, /svrs-admin-v11/)
   assert.match(source, /\/public\/logo-triangulo-header\.png/)
   assert.match(source, /"\/admin\/"/)
   assert.match(source, /caches\.match\("\/admin\/index\.html"\)/)
+  assert.match(source, /addEventListener\("message"/)
+  assert.match(source, /SKIP_WAITING/)
+  const installBlock = source.match(/addEventListener\("install"[\s\S]*?\}\)/)
+  assert.ok(installBlock, "expected the install handler")
+  assert.doesNotMatch(installBlock[0], /skipWaiting/)
+  for (const asset of ["admin.css", "editor.js", "aprovacao.js", "auth.js", "index.js"]) {
+    assert.ok(source.includes(`/admin/${asset}?v=20261206c`), asset)
+  }
   assert.match(source, /addEventListener\("push"/)
   assert.match(source, /addEventListener\("notificationclick"/)
   assert.match(source, /showNotification/)
@@ -101,7 +109,7 @@ test("admin service worker uses the /admin/ scope and never falls back to the pu
   assert.ok(fs.existsSync(path.join(root, "public/logo-triangulo-header.png")))
 })
 
-test("the admin page has one login, one manifest and the two views", function () {
+test("the admin page has one login, one manifest and the three views", function () {
   const html = readFile("admin/index.html")
   const scripts = readFile("admin/index.js")
   assert.match(html, /href="\/admin\/manifest\.json"/)
@@ -110,10 +118,27 @@ test("the admin page has one login, one manifest and the two views", function ()
   assert.equal((html.match(/id="login-form"/g) || []).length, 1)
   assert.match(html, /id="view-editor"/)
   assert.match(html, /id="view-aprovacao"/)
+  assert.match(html, /id="view-expiradas"/)
   assert.match(html, /id="tab-editor"/)
   assert.match(html, /id="tab-aprovacao"/)
+  assert.match(html, /id="tab-expiradas"/)
+  assert.match(html, /id="app-update"/)
+  for (const asset of ["admin.css", "editor.js", "aprovacao.js", "auth.js", "index.js"]) {
+    assert.ok(html.includes(`/admin/${asset}?v=20261206c`), asset)
+  }
   assert.match(scripts, /register\("\/admin\/sw\.js", \{ scope: "\/admin\/", updateViaCache: "none" \}\)/)
   assert.ok(!html.includes("?pwa="))
+})
+
+test("the admin page applies service worker updates only when requested", function () {
+  const scripts = readFile("admin/index.js")
+  assert.match(scripts, /appUpdateButton\.addEventListener\("click", applyAppUpdate\)/)
+  assert.match(scripts, /postMessage\(\{ type: "SKIP_WAITING" \}\)/)
+  assert.match(scripts, /addEventListener\("controllerchange"/)
+  assert.match(scripts, /if \(updateRequested\) \{ window\.location\.reload\(\) \}/)
+  assert.match(scripts, /serviceWorkerRegistration\.update\(\)/)
+  assert.match(scripts, /registration\.waiting/)
+  assert.match(scripts, /worker\.state === "installed"/)
 })
 
 test("the admin editor only exposes the link draft flow", function () {
@@ -433,11 +458,17 @@ test("approval panel renders published vacancies even if pending requests fail",
 test("approval panel separates active and expired vacancies", function () {
   const html = readFile("admin/index.html")
   const panel = readFile("admin/aprovacao.js")
+  const expiredView = html.match(/<main id="view-expiradas"[\s\S]*?<\/main>/)
+  const approvalView = html.match(/<main id="view-aprovacao"[\s\S]*?<\/main>/)
 
   assert.match(html, /id="published-count"/)
   assert.match(html, /id="expired-title"/)
   assert.match(html, /id="expired-count"/)
   assert.match(html, /id="expired-list"/)
+  assert.ok(expiredView, "expected the expired vacancies view")
+  assert.match(expiredView[0], /id="expired-list"/)
+  assert.ok(approvalView, "expected the approval view")
+  assert.doesNotMatch(approvalView[0], /id="expired-list"/)
 
   assert.match(panel, /function renderPublished/)
   assert.match(panel, /function renderExpired/)
@@ -446,6 +477,17 @@ test("approval panel separates active and expired vacancies", function () {
   assert.match(panel, /filter\(function \(vacancy\) \{ return normalizeExpiry\(vacancy\)\.expired \}\)/)
   assert.match(panel, /RENOVAR \(\+15 DIAS\)/)
   assert.doesNotMatch(panel, /Vagas expiradas ficam visíveis aqui para renovação/)
+})
+
+test("the admin navigation has four fluid buttons and selects the expired view", function () {
+  const scripts = readFile("admin/index.js")
+  const css = readFile("admin/admin.css")
+  assert.match(scripts, /const tabExpiradas = document\.getElementById\("tab-expiradas"\)/)
+  assert.match(scripts, /const viewExpiradas = document\.getElementById\("view-expiradas"\)/)
+  assert.match(scripts, /viewExpiradas\.hidden = tab !== "expiradas"/)
+  assert.match(scripts, /tabExpiradas\.setAttribute\("aria-current", tab === "expiradas" \? "page" : "false"\)/)
+  assert.match(css, /\.admin-page \.app-nav \{\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/)
+  assert.match(css, /\.admin-page .app-nav \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
 })
 
 test("approval panel explains network failures and offers a retry", function () {

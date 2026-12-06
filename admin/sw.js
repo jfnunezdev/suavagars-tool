@@ -1,11 +1,15 @@
 "use strict"
 
-const CACHE_NAME = "svrs-admin-v10"
+const CACHE_NAME = "svrs-admin-v11"
 const APP_SHELL = [
   "/admin/",
   "/admin/index.html",
   "/admin/manifest.json",
-  "/admin/admin.css",
+  "/admin/admin.css?v=20261206c",
+  "/admin/editor.js?v=20261206c",
+  "/admin/aprovacao.js?v=20261206c",
+  "/admin/auth.js?v=20261206c",
+  "/admin/index.js?v=20261206c",
   "/admin/icon-192.png",
   "/admin/icon-512.png",
   "/styles.css",
@@ -23,8 +27,11 @@ self.addEventListener("install", event => {
     caches
       .open(CACHE_NAME)
       .then(cache => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
   )
+})
+
+self.addEventListener("message", event => {
+  if (event.data && event.data.type === "SKIP_WAITING") { self.skipWaiting() }
 })
 
 self.addEventListener("activate", event => {

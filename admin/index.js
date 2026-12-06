@@ -2,17 +2,64 @@
   "use strict"
   const tabEditor = document.getElementById("tab-editor")
   const tabAprovacao = document.getElementById("tab-aprovacao")
+  const tabExpiradas = document.getElementById("tab-expiradas")
   const viewEditor = document.getElementById("view-editor")
   const viewAprovacao = document.getElementById("view-aprovacao")
+  const viewExpiradas = document.getElementById("view-expiradas")
+  const appUpdateButton = document.getElementById("app-update")
   let authenticated = false
   let pushInFlight = null
+  let serviceWorkerRegistration = null
+  let updateRequested = false
+  let lastUpdateCheck = 0
+  const UPDATE_CHECK_INTERVAL = 5 * 60 * 1000
 
   function selectTab (tab) {
-    const isEditor = tab === "editor"
-    viewEditor.hidden = !isEditor
-    viewAprovacao.hidden = isEditor
-    tabEditor.setAttribute("aria-current", isEditor ? "page" : "false")
-    tabAprovacao.setAttribute("aria-current", isEditor ? "false" : "page")
+    viewEditor.hidden = tab !== "editor"
+    viewAprovacao.hidden = tab !== "aprovacao"
+    viewExpiradas.hidden = tab !== "expiradas"
+    tabEditor.setAttribute("aria-current", tab === "editor" ? "page" : "false")
+    tabAprovacao.setAttribute("aria-current", tab === "aprovacao" ? "page" : "false")
+    tabExpiradas.setAttribute("aria-current", tab === "expiradas" ? "page" : "false")
+  }
+
+  function showAppUpdateButton () {
+    if (appUpdateButton) { appUpdateButton.hidden = false }
+  }
+
+  function checkForAppUpdate (force) {
+    if (!serviceWorkerRegistration) { return }
+    const now = Date.now()
+    if (!force && now - lastUpdateCheck < UPDATE_CHECK_INTERVAL) { return }
+    lastUpdateCheck = now
+    serviceWorkerRegistration.update().catch(function (error) {
+      console.warn("Não foi possível verificar atualizações do painel.", error)
+    })
+  }
+
+  async function applyAppUpdate () {
+    if (appUpdateButton) {
+      appUpdateButton.disabled = true
+      appUpdateButton.setAttribute("aria-busy", "true")
+    }
+    updateRequested = true
+    try {
+      if (serviceWorkerRegistration && serviceWorkerRegistration.waiting) {
+        serviceWorkerRegistration.waiting.postMessage({ type: "SKIP_WAITING" })
+        return
+      }
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map(function (registration) {
+        return registration.unregister()
+      }))
+      const cacheNames = await caches.keys()
+      await Promise.all(cacheNames.map(function (cacheName) {
+        return caches.delete(cacheName)
+      }))
+    } catch (error) {
+      console.warn("Não foi possível limpar o cache do painel.", error)
+    }
+    window.location.reload()
   }
 
   function urlBase64ToUint8Array (base64String) {
@@ -117,6 +164,10 @@
     selectTab("aprovacao")
   })
 
+  tabExpiradas.addEventListener("click", function () {
+    selectTab("expiradas")
+  })
+
   window.addEventListener("svrs-auth", function (event) {
     authenticated = Boolean(event.detail && event.detail.authenticated)
     if (!authenticated) {
@@ -125,6 +176,7 @@
       return
     }
     requestSubscribe()
+    checkForAppUpdate(true)
   })
 
   window.addEventListener("svrs-notifications-ready", function () {
@@ -132,15 +184,41 @@
   })
 
   if ("serviceWorker" in navigator) {
+    if (appUpdateButton) {
+      appUpdateButton.addEventListener("click", applyAppUpdate)
+    }
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (updateRequested) { window.location.reload() }
+    })
     window.addEventListener("load", function () {
       navigator.serviceWorker
         .register("/admin/sw.js", { scope: "/admin/", updateViaCache: "none" })
-        .then(function () {
+        .then(function (registration) {
+          serviceWorkerRegistration = registration
+          if (registration.waiting && navigator.serviceWorker.controller) {
+            showAppUpdateButton()
+          }
+          registration.addEventListener("updatefound", function () {
+            const worker = registration.installing
+            if (!worker) { return }
+            worker.addEventListener("statechange", function () {
+              if (worker.state === "installed" && navigator.serviceWorker.controller) {
+                showAppUpdateButton()
+              }
+            })
+          })
           if (authenticated) { requestSubscribe() }
+          checkForAppUpdate(true)
         })
         .catch(function (error) {
           console.error("Não foi possível preparar o painel como aplicativo.", error)
         })
+    })
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) { checkForAppUpdate() }
+    })
+    window.addEventListener("focus", function () {
+      checkForAppUpdate()
     })
   }
 })()
