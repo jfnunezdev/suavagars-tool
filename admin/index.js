@@ -134,7 +134,7 @@
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
       navigator.serviceWorker
-        .register("/admin/sw.js", { scope: "/admin/" })
+        .register("/admin/sw.js", { scope: "/admin/", updateViaCache: "none" })
         .then(function () {
           if (authenticated) { requestSubscribe() }
         })

@@ -88,8 +88,8 @@ test("public service worker never serves private pages or uses stale query flags
 
 test("admin service worker uses the /admin/ scope and never falls back to the public index", function () {
   const source = readFile("admin/sw.js")
-  assert.match(source, /svrs-admin-v9/)
-  assert.match(source, /\/public\/logo-triangulo-transparente\.png/)
+  assert.match(source, /svrs-admin-v10/)
+  assert.match(source, /\/public\/logo-triangulo-header\.png/)
   assert.match(source, /"\/admin\/"/)
   assert.match(source, /caches\.match\("\/admin\/index\.html"\)/)
   assert.match(source, /addEventListener\("push"/)
@@ -98,6 +98,7 @@ test("admin service worker uses the /admin/ scope and never falls back to the pu
   assert.match(source, /postMessage\(\{ type: "svrs-new-application" \}\)/)
   assert.ok(!source.includes("caches.match(\"/index.html\")"))
   assert.ok(!source.includes("?pwa="))
+  assert.ok(fs.existsSync(path.join(root, "public/logo-triangulo-header.png")))
 })
 
 test("the admin page has one login, one manifest and the two views", function () {
@@ -105,13 +106,13 @@ test("the admin page has one login, one manifest and the two views", function ()
   const scripts = readFile("admin/index.js")
   assert.match(html, /href="\/admin\/manifest\.json"/)
   assert.match(html, /href="\/admin\/icon-192\.png"/)
-  assert.match(html, /<img src="\/public\/logo-triangulo-transparente\.png" alt="" aria-hidden="true" \/>/)
+  assert.match(html, /<img src="\/public\/logo-triangulo-header\.png" alt="" aria-hidden="true" \/>/)
   assert.equal((html.match(/id="login-form"/g) || []).length, 1)
   assert.match(html, /id="view-editor"/)
   assert.match(html, /id="view-aprovacao"/)
   assert.match(html, /id="tab-editor"/)
   assert.match(html, /id="tab-aprovacao"/)
-  assert.match(scripts, /register\("\/admin\/sw\.js", \{ scope: "\/admin\/" \}\)/)
+  assert.match(scripts, /register\("\/admin\/sw\.js", \{ scope: "\/admin\/", updateViaCache: "none" \}\)/)
   assert.ok(!html.includes("?pwa="))
 })
 
@@ -445,6 +446,22 @@ test("approval panel separates active and expired vacancies", function () {
   assert.match(panel, /filter\(function \(vacancy\) \{ return normalizeExpiry\(vacancy\)\.expired \}\)/)
   assert.match(panel, /RENOVAR \(\+15 DIAS\)/)
   assert.doesNotMatch(panel, /Vagas expiradas ficam visíveis aqui para renovação/)
+})
+
+test("approval panel explains network failures and offers a retry", function () {
+  const panel = readFile("admin/aprovacao.js")
+  const index = readFile("admin/index.js")
+
+  assert.match(panel, /function isNetworkError/)
+  assert.match(panel, /Falha de conexão\. Verifique sua internet e tente novamente\./)
+  assert.match(panel, /function createErrorState/)
+  assert.match(panel, /TENTAR NOVAMENTE/)
+  assert.match(panel, /function renderLoadError/)
+  assert.match(panel, /silent && list\.querySelector\("\.manager-card"\)/)
+  assert.match(panel, /scheduleNetworkRetry\(silent\)/)
+  assert.match(panel, /isNetworkError\(error\)/)
+  assert.match(index, /updateViaCache: "none"/)
+  assert.ok(!panel.includes("Atualize a página para tentar novamente."))
 })
 
 test("API errors are normalized instead of leaking object strings", function () {

@@ -20,15 +20,42 @@
   let titleBlinkTimer = null
   let pendingAlertActive = false
   let pushReady = false
+  let networkRetryTimer = null
   const notificationEnableButton = document.getElementById("notification-enable")
   const notificationStatus = document.getElementById("notification-status")
   const originalPageTitle = document.title
+  const NETWORK_ERROR_MESSAGE = "Falha de conexão. Verifique sua internet e tente novamente."
 
-  function apiErrorMessage (value, fallback) {
+  function errorMessageText (value) {
     const error = value && value.error ? value.error : value
     if (typeof error === "string" && error) { return error }
     if (error && typeof error.message === "string" && error.message) { return error.message }
-    return fallback
+    return ""
+  }
+
+  function isNetworkError (value) {
+    if (value instanceof TypeError) { return true }
+    return /failed to fetch|load failed|networkerror|network error|fetch failed|falha de conexão|verifique sua internet/i.test(errorMessageText(value))
+  }
+
+  function apiErrorMessage (value, fallback) {
+    if (isNetworkError(value)) { return NETWORK_ERROR_MESSAGE }
+    return errorMessageText(value) || fallback
+  }
+
+  function clearNetworkRetry () {
+    if (networkRetryTimer) {
+      window.clearTimeout(networkRetryTimer)
+      networkRetryTimer = null
+    }
+  }
+
+  function scheduleNetworkRetry (silent) {
+    if (silent || networkRetryTimer) { return }
+    networkRetryTimer = window.setTimeout(function () {
+      networkRetryTimer = null
+      loadManagerData(true)
+    }, 2500)
   }
 
   function showManager () {
@@ -45,6 +72,7 @@
       window.clearInterval(refreshTimer)
       refreshTimer = null
     }
+    clearNetworkRetry()
     stopPendingReminder()
     trackedPendingIds = null
     pendingStatus.textContent = ""
@@ -305,6 +333,31 @@
     return wrapper
   }
 
+  function createErrorState (message, onRetry) {
+    const wrapper = createEmptyState(message)
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "secondary"
+    button.textContent = "TENTAR NOVAMENTE"
+    button.addEventListener("click", function () {
+      button.disabled = true
+      onRetry()
+    })
+    wrapper.appendChild(button)
+    return wrapper
+  }
+
+  function renderLoadError (statusElement, list, message, silent, onRetry) {
+    clearListLoading(list)
+    if (silent && list.querySelector(".manager-card")) {
+      statusElement.textContent =
+        "Não foi possível atualizar agora. Os dados exibidos podem estar desatualizados."
+      return
+    }
+    statusElement.textContent = message
+    list.replaceChildren(createErrorState(message, onRetry))
+  }
+
   function clearListLoading (list) {
     list.removeAttribute("aria-busy")
   }
@@ -502,7 +555,13 @@
   }
 
   async function readManagerResponse (url, fallbackMessage) {
-    const response = await fetch(url, { cache: "no-store", headers: { Accept: "application/json" } })
+    let response
+    try {
+      response = await fetch(url, { cache: "no-store", headers: { Accept: "application/json" } })
+    } catch (error) {
+      if (isNetworkError(error)) { throw new Error(NETWORK_ERROR_MESSAGE) }
+      throw error
+    }
     if (response.status === 401) { return { unauthorized: true } }
     const contentType = response.headers.get("content-type") || ""
     const data = contentType.includes("application/json") ? await response.json() : null
@@ -511,6 +570,7 @@
   }
 
   async function loadManagerData (silent, force) {
+    if (!silent) { clearNetworkRetry() }
     if (isLoadingManagerData) {
       if (!silent || force) {
         reloadAfterCurrentLoad = true
@@ -539,6 +599,10 @@
         window.dispatchEvent(new CustomEvent("svrs-auth-expired"))
         return
       }
+
+      const networkFailure = [pendingResult, publishedResult].some(function (result) {
+        return result.status === "rejected" && isNetworkError(result.reason)
+      })
 
       const pendingData = pendingResult.status === "fulfilled" ? pendingResult.value.data : null
       const publishedData = publishedResult.status === "fulfilled" ? publishedResult.value.data : null
@@ -574,9 +638,7 @@
         }
       } else {
         const pendingMessage = apiErrorMessage(pendingResult.reason, "Não foi possível carregar as solicitações.")
-        pendingStatus.textContent = pendingMessage
-        clearListLoading(pendingList)
-        pendingList.replaceChildren(createEmptyState(pendingMessage))
+        renderLoadError(pendingStatus, pendingList, pendingMessage, silent, loadManagerData)
         stopPendingReminder()
       }
 
@@ -585,24 +647,21 @@
         renderExpired(published)
       } else {
         const publishedMessage = apiErrorMessage(publishedResult.reason, "Não foi possível carregar as vagas publicadas.")
-        publishedStatus.textContent = publishedMessage
-        expiredStatus.textContent = publishedMessage
-        clearListLoading(publishedList)
-        clearListLoading(expiredList)
-        publishedList.replaceChildren(createEmptyState(publishedMessage))
-        expiredList.replaceChildren(createEmptyState(publishedMessage))
+        const expiredMessage = apiErrorMessage(publishedResult.reason, "Não foi possível carregar as vagas expiradas.")
+        renderLoadError(publishedStatus, publishedList, publishedMessage, silent, loadManagerData)
+        renderLoadError(expiredStatus, expiredList, expiredMessage, silent, loadManagerData)
       }
+
+      if (networkFailure) { scheduleNetworkRetry(silent) }
     } catch (error) {
       const pendingMessage = apiErrorMessage(error, "Não foi possível carregar as solicitações.")
-      pendingStatus.textContent = pendingMessage
-      publishedStatus.textContent = "Atualize a página para tentar novamente."
-      expiredStatus.textContent = "Atualize a página para tentar novamente."
-      clearListLoading(pendingList)
-      clearListLoading(publishedList)
-      clearListLoading(expiredList)
-      pendingList.replaceChildren(createEmptyState(pendingMessage))
-      publishedList.replaceChildren(createEmptyState("Atualize a página para tentar novamente."))
-      expiredList.replaceChildren(createEmptyState("Atualize a página para tentar novamente."))
+      const publishedMessage = apiErrorMessage(error, "Não foi possível carregar as vagas publicadas.")
+      const expiredMessage = apiErrorMessage(error, "Não foi possível carregar as vagas expiradas.")
+      renderLoadError(pendingStatus, pendingList, pendingMessage, silent, loadManagerData)
+      renderLoadError(publishedStatus, publishedList, publishedMessage, silent, loadManagerData)
+      renderLoadError(expiredStatus, expiredList, expiredMessage, silent, loadManagerData)
+      if (isNetworkError(error)) { scheduleNetworkRetry(silent) }
+      stopPendingReminder()
     } finally {
       isLoadingManagerData = false
       if (reloadAfterCurrentLoad) {

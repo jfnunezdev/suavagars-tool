@@ -1,6 +1,6 @@
 "use strict"
 
-const CACHE_NAME = "svrs-admin-v9"
+const CACHE_NAME = "svrs-admin-v10"
 const APP_SHELL = [
   "/admin/",
   "/admin/index.html",
@@ -9,10 +9,10 @@ const APP_SHELL = [
   "/admin/icon-192.png",
   "/admin/icon-512.png",
   "/styles.css",
-  "/public/logo-triangulo-transparente.png"
+  "/public/logo-triangulo-header.png"
 ]
 
-const SHARED_ASSETS = ["/styles.css", "/public/logo-triangulo-transparente.png"]
+const SHARED_ASSETS = ["/styles.css", "/public/logo-triangulo-header.png"]
 
 function isAdminRequest (pathname) {
   return pathname.startsWith("/admin/") || SHARED_ASSETS.includes(pathname)
