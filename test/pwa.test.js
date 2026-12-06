@@ -74,8 +74,8 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v11/)
-  assert.match(source, /public\.css\?v=20261205a/)
+  assert.match(source, /svrs-public-v12/)
+  assert.match(source, /public\.css\?v=20261205b/)
   assert.match(source, /manifest\.json\?v=20261205a/)
   assert.match(source, /PRIVATE_PATHS/)
   assert.match(source, /\/admin/)
@@ -88,8 +88,8 @@ test("public service worker never serves private pages or uses stale query flags
 
 test("admin service worker uses the /admin/ scope and never falls back to the public index", function () {
   const source = readFile("admin/sw.js")
-  assert.match(source, /svrs-admin-v7/)
-  assert.match(source, /\/public\/logo-triangulo\.png/)
+  assert.match(source, /svrs-admin-v8/)
+  assert.match(source, /\/public\/logo-triangulo-transparente\.png/)
   assert.match(source, /"\/admin\/"/)
   assert.match(source, /caches\.match\("\/admin\/index\.html"\)/)
   assert.match(source, /addEventListener\("push"/)
@@ -105,7 +105,7 @@ test("the admin page has one login, one manifest and the two views", function ()
   const scripts = readFile("admin/index.js")
   assert.match(html, /href="\/admin\/manifest\.json"/)
   assert.match(html, /href="\/admin\/icon-192\.png"/)
-  assert.match(html, /<img src="\/public\/logo-triangulo\.png" alt="" aria-hidden="true" \/>/)
+  assert.match(html, /<img src="\/public\/logo-triangulo-transparente\.png" alt="" aria-hidden="true" \/>/)
   assert.equal((html.match(/id="login-form"/g) || []).length, 1)
   assert.match(html, /id="view-editor"/)
   assert.match(html, /id="view-aprovacao"/)
@@ -235,7 +235,7 @@ test("public legal pages use the brand theme and accessible link/menu states", f
   for (const page of ["privacidade.html", "termos.html", "sobre.html", "vagas.html"]) {
     const html = readFile(page)
     assert.match(html, /name="theme-color" content="#17325c"/, page)
-    assert.match(html, /public\.css\?v=20261205a/, page)
+    assert.match(html, /public\.css\?v=20261205b/, page)
     assert.match(html, /mobile-menu-toggle__line/, page)
   }
   const privacy = readFile("privacidade.html")
@@ -371,14 +371,14 @@ test("the wordmark keeps RS orange at every viewport width", function () {
 test("public pages use the triangle logo as the brand mark", function () {
   for (const page of ["index.html", "vagas.html", "termos.html"]) {
     const html = readFile(page)
-    assert.match(html, /src="\/public\/logo-triangulo\.png" alt="" class="brand-logo"/, page)
+    assert.match(html, /src="\/public\/logo-triangulo-transparente\.png" alt="" class="brand-logo"/, page)
     assert.doesNotMatch(html, /src="\/public\/icone-app\.png"/, page)
     assert.doesNotMatch(html, /src="logo\.png"/, page)
   }
   const sw = readFile("public/sw.js")
-  assert.match(sw, /\/public\/logo-triangulo\.png/)
+  assert.match(sw, /\/public\/logo-triangulo-transparente\.png/)
   assert.doesNotMatch(sw, /\/public\/icone-app\.png/)
-  assert.ok(fs.existsSync(path.join(root, "public/logo-triangulo.png")))
+  assert.ok(fs.existsSync(path.join(root, "public/logo-triangulo-transparente.png")))
 })
 
 test("browser tabs use the real PNG app icon on every page", function () {
