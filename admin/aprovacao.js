@@ -5,6 +5,10 @@
   const pendingCount = document.getElementById("pending-count")
   const publishedList = document.getElementById("published-list")
   const publishedStatus = document.getElementById("published-status")
+  const publishedCount = document.getElementById("published-count")
+  const expiredList = document.getElementById("expired-list")
+  const expiredStatus = document.getElementById("expired-status")
+  const expiredCount = document.getElementById("expired-count")
   let refreshTimer = null
   let isLoadingManagerData = false
   let reloadAfterCurrentLoad = false
@@ -45,10 +49,13 @@
     trackedPendingIds = null
     pendingStatus.textContent = ""
     publishedStatus.textContent = ""
+    expiredStatus.textContent = ""
     clearListLoading(pendingList)
     clearListLoading(publishedList)
+    clearListLoading(expiredList)
     pendingList.replaceChildren()
     publishedList.replaceChildren()
+    expiredList.replaceChildren()
   }
 
   function clearNotificationStatus () {
@@ -416,55 +423,81 @@
     })
   }
 
+  function renderVacancyCard (vacancy, list, statusElement) {
+    const card = document.createElement("article")
+    card.className = "card manager-card"
+    const title = document.createElement("h3")
+    title.textContent = vacancy.role || "Cargo a consultar"
+    card.appendChild(title)
+
+    const status = vacancyStatusLabel(vacancy)
+    const badge = document.createElement("p")
+    badge.className = status.className
+    badge.textContent = status.text
+    card.appendChild(badge)
+
+    const details = document.createElement("dl")
+    details.className = "manager-details"
+    ;[
+      ["Empresa", vacancy.company],
+      ["Cidade", vacancy.city],
+      ["Salário", vacancy.salary],
+      ["Tipo", vacancy.contractType],
+      ["Vigência", (Number(vacancy.expiresInDays) === 30 ? "30" : "15") + " dias"],
+      ["Expira em", new Date(normalizeExpiry(vacancy).expiresMs).toLocaleString("pt-BR")]
+    ].forEach(function (detail) {
+      addDetail(details, detail[0], detail[1])
+    })
+    card.appendChild(details)
+
+    const actions = document.createElement("div")
+    actions.className = "manager-card-actions"
+    addActionButton(actions, "RENOVAR (+15 DIAS)", "secondary", function (event) {
+      renewVacancy(vacancy.id, event.currentTarget, statusElement)
+    })
+    addActionButton(actions, "EXCLUIR VAGA PUBLICADA", "reject-button", function (event) {
+      if (window.confirm("Excluir a vaga de " + (vacancy.role || "cargo") + " do site?")) {
+        deleteVacancy(vacancy.id, event.currentTarget, statusElement)
+      }
+    })
+    card.appendChild(actions)
+    list.appendChild(card)
+  }
+
   function renderPublished (vacancies) {
     clearListLoading(publishedList)
     publishedList.replaceChildren()
-    if (!vacancies.length) {
-      publishedStatus.textContent = "Não há vagas publicadas."
-      publishedList.appendChild(createEmptyState("Nenhuma vaga publicada no momento."))
+    const active = vacancies.filter(function (vacancy) { return !normalizeExpiry(vacancy).expired })
+    publishedCount.textContent = String(active.length)
+    if (!active.length) {
+      publishedStatus.textContent = "Não há vagas ativas no site no momento."
+      publishedList.appendChild(createEmptyState("Nenhuma vaga ativa publicada no momento."))
       return
     }
-    const activeCount = vacancies.filter(function (vacancy) { return !normalizeExpiry(vacancy).expired }).length
-    publishedStatus.textContent = activeCount + " vaga(s) ativa(s) no site. Vagas expiradas ficam visíveis aqui para renovação."
-    vacancies.forEach(function (vacancy) {
-      const card = document.createElement("article")
-      card.className = "card manager-card"
-      const title = document.createElement("h3")
-      title.textContent = vacancy.role || "Cargo a consultar"
-      card.appendChild(title)
+    publishedStatus.textContent = active.length + " vaga(s) ativa(s) no site."
+    active.forEach(function (vacancy) {
+      renderVacancyCard(vacancy, publishedList, publishedStatus)
+    })
+  }
 
-      const status = vacancyStatusLabel(vacancy)
-      const badge = document.createElement("p")
-      badge.className = status.className
-      badge.textContent = status.text
-      card.appendChild(badge)
-
-      const details = document.createElement("dl")
-      details.className = "manager-details"
-      ;[
-        ["Empresa", vacancy.company],
-        ["Cidade", vacancy.city],
-        ["Salário", vacancy.salary],
-        ["Tipo", vacancy.contractType],
-        ["Vigência", (Number(vacancy.expiresInDays) === 30 ? "30" : "15") + " dias"],
-        ["Expira em", new Date(normalizeExpiry(vacancy).expiresMs).toLocaleString("pt-BR")]
-      ].forEach(function (detail) {
-        addDetail(details, detail[0], detail[1])
+  function renderExpired (vacancies) {
+    clearListLoading(expiredList)
+    expiredList.replaceChildren()
+    const expired = vacancies
+      .filter(function (vacancy) { return normalizeExpiry(vacancy).expired })
+      .sort(function (first, second) {
+        return normalizeExpiry(second).expiresMs - normalizeExpiry(first).expiresMs
       })
-      card.appendChild(details)
-
-      const actions = document.createElement("div")
-      actions.className = "manager-card-actions"
-      addActionButton(actions, "RENOVAR (+15 DIAS)", "secondary", function (event) {
-        renewVacancy(vacancy.id, event.currentTarget)
-      })
-      addActionButton(actions, "EXCLUIR VAGA PUBLICADA", "reject-button", function (event) {
-        if (window.confirm("Excluir a vaga de " + (vacancy.role || "cargo") + " do site?")) {
-          deleteVacancy(vacancy.id, event.currentTarget)
-        }
-      })
-      card.appendChild(actions)
-      publishedList.appendChild(card)
+    expiredCount.textContent = String(expired.length)
+    if (!expired.length) {
+      expiredStatus.textContent = "Não há vagas expiradas no momento."
+      expiredList.appendChild(createEmptyState("Nenhuma vaga expirada."))
+      return
+    }
+    expiredStatus.textContent =
+      expired.length + " vaga(s) expirada(s). Renove para voltar a exibir no site."
+    expired.forEach(function (vacancy) {
+      renderVacancyCard(vacancy, expiredList, expiredStatus)
     })
   }
 
@@ -489,8 +522,10 @@
     if (showLoadingState) {
       pendingStatus.textContent = "Carregando solicitações..."
       publishedStatus.textContent = "Carregando vagas..."
+      expiredStatus.textContent = "Carregando vagas..."
       showListLoading(pendingList, 2)
       showListLoading(publishedList, 2)
+      showListLoading(expiredList, 2)
     }
     try {
       const [pendingResult, publishedResult] = await Promise.allSettled([
@@ -547,20 +582,27 @@
 
       if (published) {
         renderPublished(published)
+        renderExpired(published)
       } else {
         const publishedMessage = apiErrorMessage(publishedResult.reason, "Não foi possível carregar as vagas publicadas.")
         publishedStatus.textContent = publishedMessage
+        expiredStatus.textContent = publishedMessage
         clearListLoading(publishedList)
+        clearListLoading(expiredList)
         publishedList.replaceChildren(createEmptyState(publishedMessage))
+        expiredList.replaceChildren(createEmptyState(publishedMessage))
       }
     } catch (error) {
       const pendingMessage = apiErrorMessage(error, "Não foi possível carregar as solicitações.")
       pendingStatus.textContent = pendingMessage
       publishedStatus.textContent = "Atualize a página para tentar novamente."
+      expiredStatus.textContent = "Atualize a página para tentar novamente."
       clearListLoading(pendingList)
       clearListLoading(publishedList)
+      clearListLoading(expiredList)
       pendingList.replaceChildren(createEmptyState(pendingMessage))
       publishedList.replaceChildren(createEmptyState("Atualize a página para tentar novamente."))
+      expiredList.replaceChildren(createEmptyState("Atualize a página para tentar novamente."))
     } finally {
       isLoadingManagerData = false
       if (reloadAfterCurrentLoad) {
@@ -638,14 +680,15 @@
     }
   }
 
-  async function deleteVacancy (id, button) {
+  async function deleteVacancy (id, button, statusElement) {
+    const status = statusElement || publishedStatus
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     const spinner = button.querySelector(".spinner")
     if (spinner) {
       spinner.hidden = false
     }
-    publishedStatus.textContent = "Excluindo vaga..."
+    status.textContent = "Excluindo vaga..."
     try {
       const response = await fetch("/api/vagas", {
         method: "DELETE",
@@ -658,7 +701,7 @@
       }
       await loadManagerData()
     } catch (error) {
-      publishedStatus.textContent = apiErrorMessage(error, "Não foi possível excluir a vaga.")
+      status.textContent = apiErrorMessage(error, "Não foi possível excluir a vaga.")
       button.disabled = false
       button.setAttribute("aria-busy", "false")
       const spinner = button.querySelector(".spinner")
@@ -668,12 +711,13 @@
     }
   }
 
-  async function renewVacancy (id, button) {
+  async function renewVacancy (id, button, statusElement) {
+    const status = statusElement || publishedStatus
     button.disabled = true
     button.setAttribute("aria-busy", "true")
     const spinner = button.querySelector(".spinner")
     if (spinner) { spinner.hidden = false }
-    publishedStatus.textContent = "Renovando vaga..."
+    status.textContent = "Renovando vaga..."
     try {
       const response = await fetch("/api/vagas", {
         method: "PATCH",
@@ -686,7 +730,7 @@
       }
       await loadManagerData()
     } catch (error) {
-      publishedStatus.textContent = apiErrorMessage(error, "Não foi possível renovar a vaga.")
+      status.textContent = apiErrorMessage(error, "Não foi possível renovar a vaga.")
       button.disabled = false
       button.setAttribute("aria-busy", "false")
       const spinnerNode = button.querySelector(".spinner")

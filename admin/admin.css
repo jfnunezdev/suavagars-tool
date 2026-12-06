@@ -187,6 +187,10 @@
   color: #382300;
   font-size: 0.85rem;
 }
+.manager-count--expired {
+  background: #fee2e2;
+  color: #991b1b;
+}
 .status-badge {
   display: inline-flex;
   width: fit-content;

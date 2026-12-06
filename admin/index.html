@@ -407,9 +407,20 @@
           </section>
 
           <section class="manager-section" aria-labelledby="published-title">
-            <h2 id="published-title">Vagas Publicadas</h2>
+            <h2 id="published-title">
+              Vagas Publicadas <span id="published-count" class="manager-count">0</span>
+            </h2>
             <p id="published-status" class="manager-status" role="status" aria-live="polite"></p>
             <div id="published-list" class="manager-list"></div>
+          </section>
+
+          <section class="manager-section" aria-labelledby="expired-title">
+            <h2 id="expired-title">
+              Vagas Expiradas
+              <span id="expired-count" class="manager-count manager-count--expired">0</span>
+            </h2>
+            <p id="expired-status" class="manager-status" role="status" aria-live="polite"></p>
+            <div id="expired-list" class="manager-list"></div>
           </section>
         </section>
       </main>

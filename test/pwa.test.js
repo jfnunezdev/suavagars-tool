@@ -429,6 +429,24 @@ test("approval panel renders published vacancies even if pending requests fail",
   assert.ok(!source.includes("renderPublished(results[1].vagas)"))
 })
 
+test("approval panel separates active and expired vacancies", function () {
+  const html = readFile("admin/index.html")
+  const panel = readFile("admin/aprovacao.js")
+
+  assert.match(html, /id="published-count"/)
+  assert.match(html, /id="expired-title"/)
+  assert.match(html, /id="expired-count"/)
+  assert.match(html, /id="expired-list"/)
+
+  assert.match(panel, /function renderPublished/)
+  assert.match(panel, /function renderExpired/)
+  assert.match(panel, /renderExpired\(published\)/)
+  assert.match(panel, /filter\(function \(vacancy\) \{ return !normalizeExpiry\(vacancy\)\.expired \}\)/)
+  assert.match(panel, /filter\(function \(vacancy\) \{ return normalizeExpiry\(vacancy\)\.expired \}\)/)
+  assert.match(panel, /RENOVAR \(\+15 DIAS\)/)
+  assert.doesNotMatch(panel, /Vagas expiradas ficam visíveis aqui para renovação/)
+})
+
 test("API errors are normalized instead of leaking object strings", function () {
   for (const file of ["site-drawer.js", "admin/aprovacao.js"]) {
     const source = readFile(file)
