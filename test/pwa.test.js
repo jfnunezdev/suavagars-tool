@@ -74,7 +74,7 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v10/)
+  assert.match(source, /svrs-public-v11/)
   assert.match(source, /public\.css\?v=20261205a/)
   assert.match(source, /manifest\.json\?v=20261205a/)
   assert.match(source, /PRIVATE_PATHS/)
@@ -88,7 +88,7 @@ test("public service worker never serves private pages or uses stale query flags
 
 test("admin service worker uses the /admin/ scope and never falls back to the public index", function () {
   const source = readFile("admin/sw.js")
-  assert.match(source, /svrs-admin-v6/)
+  assert.match(source, /svrs-admin-v7/)
   assert.match(source, /\/public\/logo-triangulo\.png/)
   assert.match(source, /"\/admin\/"/)
   assert.match(source, /caches\.match\("\/admin\/index\.html"\)/)

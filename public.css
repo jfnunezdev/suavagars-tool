@@ -162,9 +162,8 @@ body {
 .application-link { text-decoration: none; }
 
 .site-header {
-  background: #fff;
+  background: #F4F6F8;
   color: var(--ink);
-  box-shadow: 0 4px 16px rgba(30, 41, 59, .1);
 }
 .header-inner {
   width: min(100%, 760px);
@@ -806,7 +805,6 @@ footer {
     top: 0;
     right: 0;
     left: 0;
-    box-shadow: 0 3px 12px rgba(30, 41, 59, .12);
   }
   .header-inner {
     width: 100%;
@@ -822,7 +820,7 @@ footer {
     grid-area: logo;
     width: 48px;
     height: 48px;
-    border-radius: 50%;
+    object-fit: contain;
   }
   .brand-name {
     grid-area: brand;
