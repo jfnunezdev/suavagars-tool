@@ -52,7 +52,7 @@ test("the two apps have distinct short names, icons and theme colors", function 
   const adminIcons = adminManifest.icons.map(function (icon) {
     return icon.src
   })
-  assert.deepEqual(publicIcons, ["/icon-192.png", "/icon-512.png"])
+  assert.deepEqual(publicIcons, ["/icon-192.png?v=20261205b", "/icon-512.png?v=20261205b"])
   assert.deepEqual(adminIcons, ["/admin/icon-192.png", "/admin/icon-512.png"])
   assert.ok(
     publicManifest.icons.every(function (icon) {
@@ -65,7 +65,7 @@ test("the two apps have distinct short names, icons and theme colors", function 
     })
   )
   for (const icon of publicIcons) {
-    assert.ok(fs.existsSync(path.join(root, "public", icon.slice(1))), icon)
+    assert.ok(fs.existsSync(path.join(root, "public", icon.split("?")[0].slice(1))), icon)
   }
   for (const icon of adminIcons) {
     assert.ok(fs.existsSync(path.join(root, icon.slice(1))), icon)
@@ -74,9 +74,9 @@ test("the two apps have distinct short names, icons and theme colors", function 
 
 test("public service worker never serves private pages or uses stale query flags", function () {
   const source = readFile("public/sw.js")
-  assert.match(source, /svrs-public-v12/)
+  assert.match(source, /svrs-public-v13/)
   assert.match(source, /public\.css\?v=20261205b/)
-  assert.match(source, /manifest\.json\?v=20261205a/)
+  assert.match(source, /manifest\.json\?v=20261205b/)
   assert.match(source, /PRIVATE_PATHS/)
   assert.match(source, /\/admin/)
   assert.match(source, /\/ferramenta/)
@@ -88,7 +88,7 @@ test("public service worker never serves private pages or uses stale query flags
 
 test("admin service worker uses the /admin/ scope and never falls back to the public index", function () {
   const source = readFile("admin/sw.js")
-  assert.match(source, /svrs-admin-v8/)
+  assert.match(source, /svrs-admin-v9/)
   assert.match(source, /\/public\/logo-triangulo-transparente\.png/)
   assert.match(source, /"\/admin\/"/)
   assert.match(source, /caches\.match\("\/admin\/index\.html"\)/)
@@ -226,8 +226,8 @@ test("the local server mirrors the admin redirect and privacy headers", function
 test("the public HTML points at the navy theme and its own manifest", function () {
   const html = readFile("index.html")
   assert.match(html, /content="#17325c"/)
-  assert.match(html, /href="\/manifest\.json\?v=20261205a"/)
-  assert.match(html, /href="\/icon-192\.png"/)
+  assert.match(html, /href="\/manifest\.json\?v=20261205b"/)
+  assert.match(html, /href="\/icon-192\.png\?v=20261205b"/)
   assert.ok(!html.includes("?pwa="))
 })
 
@@ -384,7 +384,7 @@ test("public pages use the triangle logo as the brand mark", function () {
 test("browser tabs use the real PNG app icon on every page", function () {
   for (const page of ["index.html", "vagas.html", "termos.html", "admin/index.html"]) {
     const html = readFile(page)
-    assert.match(html, /<link rel="icon" type="image\/png" href="\/icone-app\.png"/, page)
+    assert.match(html, /<link rel="icon" type="image\/png" href="\/icone-app\.png\?v=20261205b"/, page)
   }
   const icon = fs.readFileSync(path.join(root, "public/icone-app.png"))
   assert.equal(icon.subarray(0, 8).toString("hex"), "89504e470d0a1a0a")
